@@ -2,19 +2,25 @@
 
 电脑端（Electron）作为主机负责题库存储、文档解析与局域网服务；手机浏览器扫码配对即用，无需安装 App。离线可用，所有数据保存在本机。
 
-界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体，9 套取自配色参考的主题色板随手切换。
+界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体；**9 套配色 × 独立浅色/深色模式（另支持跟随系统）** 随手切换。
 
 ![桌面端 · 刷题（青空，默认主题）](docs/screenshots/theme-qingkong.png)
 
-## 主题一览（设置 → 外观，点击即时切换）
+## 主题一览（设置 → 外观：先选配色，再选 浅色 / 深色 / 跟随系统）
 
-| 青空（默认）<br>薄荷冰青 · 柔空蓝 · 深海夜蓝 | 克莱因蓝<br>克莱因蓝 · 凯丽黄 | 曜石警戒<br>冷银灰 · 曜石黑 · 警戒红 |
+每套配色都有独立的浅色与深色色板，共 18 套主题；下方为各配色浅色 / 深色对照。
+
+| 配色 | 浅色模式 | 深色模式 |
 |---|---|---|
-| ![qingkong](docs/screenshots/theme-qingkong.png) | ![klein](docs/screenshots/theme-klein.png) | ![obsidian](docs/screenshots/theme-obsidian.png) |
-| **天蓝**<br>青 · 高级黑 · 天蓝 | **马尔斯绿**<br>马尔斯绿 · 杏色 | **纸墨经典**<br>暖纸 · 墨色 · 松绿 |
-| ![sky](docs/screenshots/theme-sky.png) | ![mars](docs/screenshots/theme-mars.png) | ![paper](docs/screenshots/theme-paper.png) |
-| **电光蓝（深色）**<br>机甲灰 · 电光蓝 | **电光青（深色）**<br>石墨黑 · 深靛蓝 · 电光青 | **暗金勃艮第（深色）**<br>暗金 · 勃艮第红 · 岩石灰 |
-| ![electric](docs/screenshots/theme-electric.png) | ![cyan](docs/screenshots/theme-cyan.png) | ![burgundy](docs/screenshots/theme-burgundy.png) |
+| **青空（默认）**<br>薄荷冰青 · 柔空蓝 · 深海夜蓝 | ![light](docs/screenshots/theme-qingkong-light.png) | ![dark](docs/screenshots/theme-qingkong-dark.png) |
+| **克莱因蓝**<br>克莱因蓝 · 凯丽黄 | ![light](docs/screenshots/theme-klein-light.png) | ![dark](docs/screenshots/theme-klein-dark.png) |
+| **曜石警戒**<br>冷银灰 · 曜石黑 · 警戒红 | ![light](docs/screenshots/theme-obsidian-light.png) | ![dark](docs/screenshots/theme-obsidian-dark.png) |
+| **天蓝**<br>青 · 高级黑 · 天蓝 | ![light](docs/screenshots/theme-sky-light.png) | ![dark](docs/screenshots/theme-sky-dark.png) |
+| **马尔斯绿**<br>马尔斯绿 · 杏色 | ![light](docs/screenshots/theme-mars-light.png) | ![dark](docs/screenshots/theme-mars-dark.png) |
+| **电光蓝**<br>机甲灰 · 电光蓝 | ![light](docs/screenshots/theme-electric-light.png) | ![dark](docs/screenshots/theme-electric-dark.png) |
+| **电光青**<br>石墨黑 · 深靛蓝 · 电光青 | ![light](docs/screenshots/theme-cyan-light.png) | ![dark](docs/screenshots/theme-cyan-dark.png) |
+| **暗金勃艮第**<br>暗金 · 勃艮第红 · 岩石灰 | ![light](docs/screenshots/theme-burgundy-light.png) | ![dark](docs/screenshots/theme-burgundy-dark.png) |
+| **纸墨经典**<br>暖纸 · 墨色 · 松绿 | ![light](docs/screenshots/theme-paper-light.png) | ![dark](docs/screenshots/theme-paper-dark.png) |
 
 | 桌面端 · 学习统计（含每日目标） | 桌面端 · 设置（主题 / 局域网 / AI / 备份） | 桌面端 · 导入文档 |
 |---|---|---|
@@ -71,7 +77,8 @@
 - 全量 JSON 备份 / 恢复；内置 30 题种子题库可恢复；`data.json` 原子写入 + 最近 10 份自动快照
 
 ### 外观与主题
-- 9 套内置主题（见上方一览）：青空（默认）/ 克莱因蓝 / 曜石警戒 / 天蓝 / 马尔斯绿 / 电光蓝 / 电光青 / 暗金勃艮第 / 纸墨经典；基于 CSS 变量实现，点击即切换并保存在本机，旧主题自动迁移
+- **配色 × 模式二维主题系统**：9 套配色（青空 / 克莱因蓝 / 曜石警戒 / 天蓝 / 马尔斯绿 / 电光蓝 / 电光青 / 暗金勃艮第 / 纸墨经典）× 独立的浅色与深色色板（共 18 套），另有「跟随系统」自动切换；基于 CSS 变量实现，点击即生效并保存在本机，旧设置自动迁移
+- 设置页配色卡片为双联预览（左浅右深），模式按钮实时显示当前生效的明暗
 - 字号三档（小 / 标准 / 大）全局生效
 - 排版：离线内嵌 Archivo（400–800）与 JetBrains Mono；题干、标题、统计大数字采用粗重无衬线 Display 排版，等宽字体呈现代码与公式，部分浅色主题带细网格纹理背景
 - 快捷键：`1–4` / `A–D` 选择选项，`←` / `→` 上一题 / 下一题，`Enter` 提交填空，`Esc` 关闭弹窗
@@ -188,6 +195,11 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用
 
 ## 更新日志
+
+### v1.4.0
+- 配色与明暗模式解耦：9 套配色各自补齐浅色与深色两套色板（共 18 组 CSS 变量），新增「跟随系统」模式
+- 外观设置拆分为「配色（9 套双联预览色卡）」+「模式（浅色 / 深色 / 跟随系统）」，本地设置升级为 `{ palette, mode, fontScale }` 并自动迁移旧值
+- 更新 9 配色 × 浅/深 共 18 张主题截图与 README / 使用说明
 
 ### v1.3.0
 - 主题色板按参考配色重构为 9 套：青空（默认）/ 克莱因蓝 / 曜石警戒 / 天蓝 / 马尔斯绿 / 电光蓝 / 电光青 / 暗金勃艮第 / 纸墨经典，旧主题 id 自动迁移
