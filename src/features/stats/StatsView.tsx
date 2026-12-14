@@ -163,7 +163,7 @@ function ReviewPlanCard() {
   }, [bank, progress]);
 
   return (
-    <div className="card p-4 sm:p-5">
+    <div className="card p-4 sm:p-5 h-full">
       <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
         <div className="text-sm font-semibold flex items-center gap-1.5">
           <CalendarClock className="w-4 h-4 text-primary" /> 复习计划（按题数间隔）
@@ -279,14 +279,17 @@ export function StatsView() {
 
   return (
     <div className="space-y-3.5">
-      <div>
-        <h1 className="text-xl font-bold">学习统计</h1>
-        <p className="text-sm text-muted mt-0.5">当前题库：{bank.name}</p>
+      <div className="flex items-end justify-between gap-2 flex-wrap">
+        <div>
+          <div className="text-[11px] font-semibold tracking-[0.18em] uppercase text-muted">Study Insights</div>
+          <h1 className="font-display text-[1.45rem] sm:text-[1.7rem] font-extrabold tracking-tight leading-tight">学习统计</h1>
+          <p className="text-sm text-muted mt-0.5">当前题库：{bank.name}</p>
+        </div>
       </div>
 
       <DailyGoalCard />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="card p-4">
           <div className="flex items-center gap-2 text-muted text-xs">
             <Activity className="w-3.5 h-3.5" /> 累计答题
@@ -321,11 +324,14 @@ export function StatsView() {
         </div>
       </div>
 
-      <ReviewPlanCard />
+      <div className="grid lg:grid-cols-12 gap-3.5 items-stretch">
+        <div className="lg:col-span-7">
+          <ReviewPlanCard />
+        </div>
 
-      <div className="card p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-          <div className="text-sm font-semibold">掌握度分布</div>
+        <div className="card p-4 sm:p-5 lg:col-span-5 h-full flex flex-col">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+            <div className="text-sm font-semibold">掌握度分布</div>
           <div className="text-[11px] text-muted">按题数间隔等级：已掌握 = 间隔 ≥ {REVIEW_INTERVALS[MASTERED_STAGE]} 题</div>
         </div>
         <div className="h-3 rounded-full overflow-hidden flex bg-surface2 border border-line">
@@ -339,7 +345,7 @@ export function StatsView() {
             ) : null
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2 mt-3">
           {(['new', 'weak', 'learning', 'mastered'] as Mastery[]).map((m) => (
             <div key={m} className="flex items-center gap-2 text-xs">
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: MASTERY_COLORS[m] }} />
@@ -348,10 +354,11 @@ export function StatsView() {
             </div>
           ))}
         </div>
+        </div>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-3.5">
-        <div className="card p-4 sm:p-5">
+      <div className="grid lg:grid-cols-12 gap-3.5 items-stretch">
+        <div className="card p-4 sm:p-5 lg:col-span-7 h-full">
           <div className="text-sm font-semibold mb-3">各分类正确率</div>
           {data.tags.length === 0 ? (
             <div className="text-xs text-muted">暂无分类</div>
@@ -377,7 +384,7 @@ export function StatsView() {
           )}
         </div>
 
-        <div className="card p-4 sm:p-5">
+        <div className="card p-4 sm:p-5 lg:col-span-5 h-full flex flex-col">
           <div className="text-sm font-semibold mb-3 flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-primary" /> 近 14 天做题量
           </div>

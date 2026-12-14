@@ -29,20 +29,60 @@ export function Modal({
   maxWidth?: number;
   dismissible?: boolean;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const focusTimer = window.setTimeout(() => {
+      if (!panel) return;
+      const first = panel.querySelector<HTMLElement>(
+        'input, select, textarea, button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+      );
+      (first || panel).focus();
+    }, 30);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) {
         e.stopPropagation();
         onClose();
+        return;
+      }
+      if (e.key === 'Tab' && panel) {
+        const nodes = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (!nodes.length) {
+          e.preventDefault();
+          panel.focus();
+          return;
+        }
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey && (active === first || active === panel)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
+      try {
+        prevFocus?.focus?.();
+      } catch {
+        /* ignore */
+      }
     };
   }, [open, dismissible, onClose]);
 
@@ -66,7 +106,9 @@ export function Modal({
         onClick={dismissible ? onClose : undefined}
       />
       <div
-        className="modal-panel relative w-full bg-surface border border-line shadow-pop flex flex-col sm:rounded-2xl sm:rounded-t-2xl animate-pop"
+        ref={panelRef}
+        tabIndex={-1}
+        className="modal-panel relative w-full bg-surface border border-line shadow-pop flex flex-col sm:rounded-2xl sm:rounded-t-2xl animate-pop outline-none"
         style={{ maxWidth, maxHeight: '88vh' }}
         role="dialog"
         aria-modal="true"
@@ -139,6 +181,42 @@ export function ProgressRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
+    </div>
+  );
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cx('skeleton rounded-md', className)} aria-hidden="true" />;
+}
+
+/** 刷题加载骨架：结构与题卡一致，减少加载时的布局跳动 */
+export function QuestionSkeleton() {
+  return (
+    <div className="space-y-3.5" role="status" aria-label="正在加载题目">
+      <div className="card p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-5 w-12 rounded-md" />
+            <Skeleton className="h-5 w-20 rounded-md" />
+          </div>
+          <Skeleton className="h-7 w-16 rounded-lg" />
+        </div>
+        <Skeleton className="h-1.5 w-full rounded-full" />
+        <div className="space-y-2 pt-1">
+          <Skeleton className="h-5 w-11/12" />
+          <Skeleton className="h-5 w-2/3" />
+        </div>
+        <div className="space-y-2.5 pt-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-12 w-full rounded-lg" />
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 sm:gap-3">
+        <Skeleton className="h-[46px] flex-1 sm:w-[96px] sm:flex-none rounded-lg" />
+        <Skeleton className="h-[46px] flex-1 sm:w-[104px] sm:flex-none rounded-lg" />
+      </div>
     </div>
   );
 }

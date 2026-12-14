@@ -21,7 +21,7 @@ import { ImportView } from './features/banks/ImportView';
 import { StatsView } from './features/stats/StatsView';
 import { SettingsView } from './features/settings/SettingsView';
 import { PairScreen } from './features/mobile/PairScreen';
-import { cx, Spinner, Modal } from './components/ui';
+import { cx, Spinner, Modal, QuestionSkeleton } from './components/ui';
 
 const NAV: { view: ViewName; label: string; icon: React.ReactNode; match: ViewName[] }[] = [
   { view: 'practice', label: '刷题', icon: <ListChecks className="w-5 h-5" />, match: ['practice'] },
@@ -34,7 +34,11 @@ function ToastHost() {
   const { toasts, dismissToast } = useApp();
   if (!toasts.length) return null;
   return (
-    <div className="fixed left-1/2 -translate-x-1/2 z-[80] bottom-24 md:bottom-6 flex flex-col items-center gap-2 px-4 w-full max-w-md pointer-events-none">
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed left-1/2 -translate-x-1/2 z-[80] bottom-24 md:bottom-6 flex flex-col items-center gap-2 px-4 w-full max-w-md pointer-events-none"
+    >
       {toasts.map((t) => (
         <button
           key={t.id}
@@ -131,11 +135,7 @@ function MainLayout() {
     } else if (app.bootError) {
       content = <div className="card p-8 text-center text-sm text-muted">题库加载失败：{app.bootError}</div>;
     } else {
-      content = (
-        <div className="card p-10 flex items-center justify-center gap-2 text-muted text-sm">
-          <Spinner /> 正在加载题库…
-        </div>
-      );
+      content = <QuestionSkeleton />;
     }
   } else if (view === 'banks') {
     content = <BanksView />;
@@ -152,6 +152,7 @@ function MainLayout() {
   const bankSelect = (
     <select
       name="bank-switch"
+      aria-label="切换当前题库"
       className="input !py-1.5 !px-2 text-xs"
       value={activeBankId}
       onChange={(e) => setActiveBank(e.target.value)}
@@ -168,6 +169,9 @@ function MainLayout() {
 
   return (
     <div className="min-h-screen">
+      <a href="#main-content" className="skip-link">
+        跳到主要内容
+      </a>
       {/* 桌面侧边栏 */}
       <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 w-[228px] bg-surface border-r border-line px-3 py-5 z-30">
         <div className="flex items-center gap-2.5 px-2 mb-6">
@@ -244,7 +248,7 @@ function MainLayout() {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb">
+        <main id="main-content" className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb">
           <div key={`${view}|${app.viewParam || ''}`} className="animate-screen">
             {content}
           </div>

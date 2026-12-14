@@ -717,33 +717,44 @@ export function PracticeView() {
         </div>
       )}
 
-      {/* 统计条：单卡细线分隔 */}
+      {/* 统计条：移动端精简为一行数据（把首屏让给题目主任务），桌面端 4 格细线 Bento */}
       {!inExamRunning && !showExamResult && !showReviewSummary && (
-        <div className="card grid grid-cols-2 sm:grid-cols-4 overflow-hidden">
-          {[
-            { label: '当前题数', value: String(stats.total), cls: '' },
-            { label: '已做', value: String(stats.done), cls: '' },
-            { label: '正确率', value: `${stats.acc}%`, cls: 'text-primaryink' },
+        (() => {
+          const items = [
+            { label: '当前题数', short: '题数', value: String(stats.total), cls: '' },
+            { label: '已做', short: '已做', value: String(stats.done), cls: '' },
+            { label: '正确率', short: '正确率', value: `${stats.acc}%`, cls: 'text-primaryink' },
             {
               label: mode === 'review' ? '本轮未对' : '错题',
+              short: mode === 'review' ? '未对' : '错题',
               value: String(stats.wrong),
               cls: stats.wrong > 0 ? 'text-bad' : '',
             },
-          ].map((s, i) => (
-            <div
-              key={s.label}
-              className={cx(
-                'px-3 py-3 text-center',
-                (i === 1 || i === 3) && 'border-l border-line',
-                i === 2 && 'sm:border-l sm:border-line',
-                i >= 2 && 'border-t sm:border-t-0 border-line'
-              )}
-            >
-              <div className={cx('font-display text-[1.45rem] font-extrabold tabular-nums leading-none tracking-tight', s.cls)}>{s.value}</div>
-              <div className="text-[11px] text-muted mt-1.5">{s.label}</div>
-            </div>
-          ))}
-        </div>
+          ];
+          return (
+            <>
+              <div className="sm:hidden card px-2 py-2 flex items-center">
+                {items.map((s, i) => (
+                  <div
+                    key={s.label}
+                    className={cx('flex-1 flex items-baseline justify-center gap-1 text-[11px] text-muted', i > 0 && 'border-l border-line')}
+                  >
+                    <span className={cx('font-display text-[15px] font-extrabold tabular-nums leading-none', s.cls)}>{s.value}</span>
+                    <span>{s.short}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden sm:grid card grid-cols-4 overflow-hidden">
+                {items.map((s, i) => (
+                  <div key={s.label} className={cx('px-3 py-3 text-center', i > 0 && 'border-l border-line')}>
+                    <div className={cx('font-display text-[1.45rem] font-extrabold tabular-nums leading-none tracking-tight', s.cls)}>{s.value}</div>
+                    <div className="text-[11px] text-muted mt-1.5">{s.label}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+        })()
       )}
 
       {/* 主体 */}

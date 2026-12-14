@@ -237,6 +237,7 @@ export function QuestionCard({
                 )}
                 onClick={() => handleOptionClick(i)}
                 disabled={!isExam && answered}
+                aria-pressed={st === 'selected'}
               >
                 <span
                   className={cx(

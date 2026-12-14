@@ -302,6 +302,15 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
             </div>
           </div>
 
+          {engine === 'ai' && aiReady && (
+            <div className="rounded-xl border border-primary/25 bg-primarysoft/70 text-primaryink px-3.5 py-2.5 text-[11px] leading-relaxed flex items-start gap-2 animate-pop">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                AI 解析中{settings?.ai.model ? `（模型：${settings.ai.model}）` : ''}：结果会进入「解析结果校对」页逐题展示，可修改或删除；调用失败或超时会自动回退为本地规则解析，不会中断导入。
+              </span>
+            </div>
+          )}
+
           {errors.length > 0 && (
             <div className="rounded-xl border border-bad/40 bg-badsoft text-badink px-4 py-3 text-sm space-y-1">
               {errors.map((e, i) => (
