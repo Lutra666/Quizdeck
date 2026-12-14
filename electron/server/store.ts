@@ -6,6 +6,7 @@ import { newId, gradeAnswer } from '../../shared/grade';
 import { applyAnswer, localDateKey, totalAttempts } from '../../shared/mastery';
 
 export interface StoredDevice extends DeviceInfo {
+  token?: string;
   tokenHash: string;
 }
 

@@ -98,6 +98,20 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
   const app = express();
   app.disable('x-powered-by');
 
+  // 局域网移动端可能从任意源访问（连接中心探测多台主机 / 独立手机端页面），
+  // 鉴权仍依赖 X-Device-Token；仅放行 API 所需的头与方法。
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Device-Token, X-Filename, X-Engine');
+    res.setHeader('Access-Control-Max-Age', '600');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   let pairingCode = genPairCode();
   let actualPort = opts.port ?? DEFAULT_SERVER_PORT;
   const sseClients = new Set<{ res: Response }>();
@@ -184,6 +198,7 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
       id: deviceId,
       name,
       ip,
+      token,
       tokenHash: sha256(token),
       createdAt: now,
       lastSeenAt: now,

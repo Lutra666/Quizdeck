@@ -67,6 +67,15 @@ describe('服务端 API 集成', () => {
   let token = '';
   let bankId = '';
 
+  it('CORS：API 响应带 Access-Control-Allow-Origin，OPTIONS 预检返回 204', async () => {
+    const res = await fetch(`${base}/api/me`);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    const pre = await fetch(`${base}/api/banks`, { method: 'OPTIONS' });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe('*');
+    expect(String(pre.headers.get('access-control-allow-headers'))).toContain('X-Device-Token');
+  });
+
   it('本机免 token，/api/me 返回 isLocal=true 且已有内置题库', async () => {
     const me = await j('GET', '/api/me');
     expect(me.status).toBe(200);
@@ -250,6 +259,8 @@ describe('服务端 API 集成', () => {
     expect(devs.data.devices.length).toBe(1);
     expect(devs.data.devices[0].name).toBe('测试手机');
     expect(devs.data.devices[0].tokenHash).toBeUndefined();
+    // 直达凭据：仅电脑端本机可见，用于生成免扫码「直达链接」
+    expect(devs.data.devices[0].token).toBe(token);
     const devId = devs.data.devices[0].id;
     const del = await j('DELETE', `/api/devices/${devId}`);
     expect(del.data.ok).toBe(true);

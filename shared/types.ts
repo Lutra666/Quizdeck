@@ -75,6 +75,8 @@ export interface DeviceInfo {
   ip: string;
   createdAt: number;
   lastSeenAt: number;
+  /** 设备凭据（仅电脑端本机 /api/devices 返回，用于生成「直达链接」） */
+  token?: string;
 }
 
 export interface ParseIssue {
