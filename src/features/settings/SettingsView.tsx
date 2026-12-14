@@ -16,6 +16,7 @@ import {
   EyeOff,
   Unplug,
   CheckCircle2,
+  Link2,
 } from 'lucide-react';
 import type { DeviceInfo, NetworkInfo } from '@shared/types';
 import { useApp } from '@/store';
@@ -123,6 +124,17 @@ export function SettingsView() {
       toast('连接链接已复制', 'ok');
     } catch {
       toast('复制失败，请手动复制下方地址', 'error');
+    }
+  };
+
+  const copyDirectLink = async (d: DeviceInfo) => {
+    if (!d.token || !selectedUrl) return;
+    const payload = `${selectedUrl}/?token=${encodeURIComponent(d.token)}`;
+    try {
+      await navigator.clipboard.writeText(payload);
+      toast(`已复制「${d.name}」的直达链接：发到这台手机的浏览器打开即可免扫码连接`, 'ok');
+    } catch {
+      toast('复制失败，请检查浏览器剪贴板权限', 'error');
     }
   };
 
@@ -549,8 +561,27 @@ export function SettingsView() {
                         <button className="btn btn-sm btn-danger shrink-0" onClick={() => void removeDevice(d)}>
                           <Unplug className="w-3.5 h-3.5" /> 移除
                         </button>
+                        {d.token && (
+                          <button
+                            className="btn btn-sm shrink-0"
+                            onClick={() => void copyDirectLink(d)}
+                            disabled={!selectedUrl}
+                            title="复制含该设备凭据的直达链接：在手机浏览器打开即自动连接，无需扫码"
+                          >
+                            <Link2 className="w-3.5 h-3.5" /> 直达链接
+                          </button>
+                        )}
                       </div>
                     ))}
+                    {devices.some((d) => !d.token) && (
+                      <div className="text-[11px] text-muted leading-relaxed">
+                        部分早期配对的设备不支持直达链接：移除后在手机上重新配对一次即可。
+                      </div>
+                    )}
+                    <div className="text-[11px] text-muted leading-relaxed">
+                      「直达链接」包含该设备的专属凭据：在手机浏览器打开即自动连接并记住这台电脑，之后在手机端「连接中心」点「一键连接」即可，
+                      也可以把链接发到手机，粘贴到手机端「用直达链接添加设备」保存。移除该设备后链接立即失效。
+                    </div>
                   </div>
                 )}
               </div>

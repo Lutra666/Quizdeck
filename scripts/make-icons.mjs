@@ -53,7 +53,7 @@ function distToSegment(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - cx, py - cy);
 }
 
-function renderIcon(size) {
+function renderIcon(size, bleed = false) {
   const rgba = Buffer.alloc(size * size * 4);
   const s = size;
   const r = s * 0.22; // corner radius
@@ -62,10 +62,10 @@ function renderIcon(size) {
   for (let y = 0; y < s; y++) {
     for (let x = 0; x < s; x++) {
       const i = (y * s + x) * 4;
-      // rounded square mask
+      // rounded square mask（bleed=true 时铺满整块，用于 iOS 主屏幕图标与 maskable）
       const qx = Math.max(Math.abs(x + 0.5 - cx) - (s / 2 - r), 0);
       const qy = Math.max(Math.abs(y + 0.5 - cy) - (s / 2 - r), 0);
-      const inside = Math.hypot(qx, qy) <= r;
+      const inside = bleed || Math.hypot(qx, qy) <= r;
       if (!inside) {
         rgba[i + 3] = 0;
         continue;
@@ -140,4 +140,12 @@ const ico = buildIco([
   { size: 256, buf: png256 },
 ]);
 fs.writeFileSync(path.join(outDir, 'icon.ico'), ico);
-console.log('icons written:', fs.readdirSync(outDir).join(', '));
+
+// PWA / 主屏幕图标（Vite public 目录，随渲染层一起发布）
+const pubDir = path.resolve('public');
+fs.mkdirSync(pubDir, { recursive: true });
+fs.writeFileSync(path.join(pubDir, 'icon-192.png'), renderIcon(192));
+fs.writeFileSync(path.join(pubDir, 'icon-512.png'), renderIcon(512));
+fs.writeFileSync(path.join(pubDir, 'icon-maskable-512.png'), renderIcon(512, true));
+fs.writeFileSync(path.join(pubDir, 'apple-touch-icon.png'), renderIcon(180, true));
+console.log('icons written:', fs.readdirSync(outDir).join(', '), '| public:', fs.readdirSync(pubDir).join(', '));
