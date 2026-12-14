@@ -107,7 +107,8 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - 包信息：应用名「刷题舱」，`applicationId com.quizdeck.app`，最低 Android 8.0（API 26），targetSdk 37；release 包使用本机调试密钥签名（自用侧载，未上架应用商店）
 - **前端热更新（免重装升级界面）**：电脑主机提供 `GET /api/app/bundle`（清单：版本、`bundleId`、zip 的 SHA-256、`minShell`）与 `GET /api/app/bundle.zip`（主机当前 `dist/renderer` 的 zip）；APK 连接成功后自动比对，若与当前运行的 bundle 不同则通过 **Capawesome Live Update** 插件下载并校验 SHA-256 → 设为 next → reload 生效；也可在「设置（我的）→ 界面更新 → 检查更新」手动触发。加载失败自动回滚：新包 15 秒内未 `ready()` 下次启动回退到上一版并拉黑该包；壳版本低于 `minShell` 时跳过并提示。原生壳（权限 / 插件 / 图标）改动仍需重新安装 APK
 - **App 内自更新（v1.9.0 起，应用内下载新版 APK）**：桌面端打包时把同版本 APK 内置到 `resources/quizdeck-android.apk`（`npm run android:apk` 自动复制到 `build/quizdeck-android.apk`，electron-builder `extraResources` 带入）；主机提供 `GET /api/app/apk/info`（版本 / 大小 / SHA-256 / 文件名）与 `GET /api/app/apk`（安装包字节流，需设备凭据，支持 `?token=`）；App「设置（我的）→ App 更新」检查到主机版本高于当前壳版本后，经原生插件 **ApkUpdater**（`android/app/src/main/java/com/quizdeck/app/ApkUpdaterPlugin.java`）在后台下载并校验 SHA-256 到应用缓存目录 → FileProvider 调起系统安装器；首次需在系统设置允许「安装未知应用」（`REQUEST_INSTALL_PACKAGES`，返回后再点「安装已下载的更新」即可）。旧壳（≤1.8.0）无该插件时自动隐藏入口，需手动装一次 1.9.0 APK；Android 安全机制决定安装新 APK 仍需用户在系统安装界面确认一次，无法完全静默
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.10.0.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
+- **Android 17（API 37）本地网络权限（v1.10.1 起）**：APK 以 targetSdk 37 构建，Android 17 起访问局域网必须持有 `ACCESS_LOCAL_NETWORK` 运行时权限（「附近设备」权限组），否则系统静默丢弃所有局域网包（表现为「网络连接失败，请检查与电脑端的连接」，WebView 流量同样继承宿主权限）。现已声明权限并在原生插件 `LocalNetwork`（`android/app/src/main/java/com/quizdeck/app/LocalNetworkPlugin.java`）中提供 `check/request`：首次进入连接中心自动弹系统授权框；被拒后显示「授权本地网络」横幅可重新申请；连接/配对前也会自动确保授权。旧版 APK（≤1.10.0）在 Android 17 手机上需手动安装 1.10.1+
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.10.1.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
 
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
@@ -206,7 +207,7 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：140 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 17 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8）
+npm test               # Vitest：144 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 17 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -234,6 +235,11 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.10.1
+- **修复 Android 17（API 37）手机 App 连接电脑端提示「网络连接失败，请检查与电脑端的连接」**：Android 17 起 targetSdk 37 应用访问局域网需要 `ACCESS_LOCAL_NETWORK` 运行时权限（附近设备权限组），未授权时系统静默丢弃局域网数据包；现已在 AndroidManifest 声明权限并新增原生插件 `LocalNetwork`（check/request），首次进入连接中心自动弹出系统授权框，被拒后显示「授权本地网络」横幅可重新申请，启动连接与配对/一键连接前也会自动确保授权
+- 旧版 APK（≤1.10.0）在 Android 17 设备上需手动安装一次 1.10.1 APK（安装后按提示允许「本地网络 / 附近设备」权限即可）；Android 16 及以下系统不受影响
+- 新增 `tests/localnetwork.test.ts`（4 例），总测试 144；APK / 桌面端同步升级至 1.10.1
 
 ### v1.10.0
 - **扫码支持相册选码**：连接中心「扫码连接电脑」旁新增「相册选码」按钮，调用系统相册 / 文件选择器（`ACTION_GET_CONTENT`，无需存储权限）选择二维码图片，由原生插件 `QrGallery`（Java + ZXing 离线解码）识别；自动缩放（最大边 1400px）并尝试 0/90/180/270° 旋转；识别结果复用配对码 / 直达链接 / 纯地址流程；取消与未识别到二维码均有提示
@@ -316,7 +322,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 扫描件 / 图片型 PDF 不支持（无 OCR，需先转文字型 PDF）
 - 旧版 `.doc` / `.ppt` 请先另存为 `.docx` / `.pptx`
 - 手机端需要与电脑端在同一局域网；局域网 HTTP 非安全上下文，不支持 Service Worker 离线缓存（只做断线队列补传与主屏幕图标）
-- Android APK 为个人侧载包：使用调试密钥签名、未上架应用商店；APK 内暂不支持把 Anki / CSV / JSON 导出保存为手机文件（请在电脑端或手机浏览器中使用）；扫码连接需 APK 1.8.0+ 并授予相机权限（旧壳 1.7.0 热更新后不显示扫码入口，仍可手动地址 + 配对码或粘贴直达链接）；相册选码需 APK 1.10.0+（旧壳自动隐藏入口）；应用内自更新需 APK 1.9.0+（旧壳需手动装一次 1.9.0+），且安装新 APK 仍需用户在系统安装界面确认一次（Android 安全限制）
+- Android APK 为个人侧载包：使用调试密钥签名、未上架应用商店；APK 内暂不支持把 Anki / CSV / JSON 导出保存为手机文件（请在电脑端或手机浏览器中使用）；扫码连接需 APK 1.8.0+ 并授予相机权限（旧壳 1.7.0 热更新后不显示扫码入口，仍可手动地址 + 配对码或粘贴直达链接）；相册选码需 APK 1.10.0+（旧壳自动隐藏入口）；应用内自更新需 APK 1.9.0+（旧壳需手动装一次 1.9.0+），且安装新 APK 仍需用户在系统安装界面确认一次（Android 安全限制）；Android 17 设备需 APK 1.10.1+ 并授予「本地网络 / 附近设备」权限后才能连接电脑主机
 - 热更新只覆盖 Web 前端（界面 / 交互逻辑），涉及原生壳（权限、插件、图标、SDK）的改动仍需重新安装 APK；桌面端自动更新依赖能访问 GitHub Releases，安装包未签名时 Windows 可能弹出 SmartScreen 提示
 - 考试进行中刷新页面不会恢复当次考试状态
 
