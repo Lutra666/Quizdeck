@@ -2,7 +2,7 @@
 
 电脑端（Electron）作为主机负责题库存储、文档解析与局域网服务；手机浏览器扫码配对一次即用，之后打开主屏幕图标或在「移动端连接中心」点「一键连接」即可连回在线的电脑端，无需再扫码，也无需安装 App。离线可用，所有数据保存在本机。
 
-v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原生壳（Capacitor 9 WebView）里，首次填「电脑地址 + 6 位配对码」或粘贴直达链接，之后打开 App 点「一键连接」即直连电脑主机。
+v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原生壳（Capacitor 9 WebView）里；v1.8.0 起 App 内支持「扫码连接电脑」（扫电脑端二维码即配对），也可手动填写「电脑地址 + 6 位配对码」或粘贴直达链接，之后打开 App 点「一键连接」即直连电脑主机。
 
 界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体；**9 套配色 × 独立浅色/深色模式（另支持跟随系统）** 随手切换。
 
@@ -100,11 +100,12 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 
 ### Android APK（原生壳安装包）
 - 用 **Capacitor 9** 把同一套移动端前端离线打进 APK（`http://localhost` 本地源，WebView 全屏运行）；API / SSE 通过局域网直连所选电脑主机（依赖主机 `/api` 已开放的 CORS）
-- 首次配对：在 App 内填写电脑地址（电脑端「设置 → 局域网连接」中的「局域网访问地址」，如 `192.168.1.5:47800`）+ 6 位配对码；或粘贴电脑端复制的「直达链接」。**无需相机扫码**
+- **扫码连接（v1.8.0 起）**：App 连接中心点「扫码连接电脑」调用原生相机（`@capacitor/barcode-scanner` + ZXing，不依赖 Google Play 服务）扫描电脑端「设置 → 局域网连接」的二维码（`http://IP:端口/?pair=6位配对码`）自动完成配对并连接；扫到直达链接二维码（`?token=…`）直接保存并连接；扫到纯地址则自动填入地址、提示输入配对码。旧版壳（1.7.0）热更新到含扫码的前端时会自动隐藏扫码按钮
+- 首次配对：除扫码外，也可在 App 内填写电脑地址（电脑端「设置 → 局域网连接」中的「局域网访问地址」，如 `192.168.1.5:47800`）+ 6 位配对码，或粘贴电脑端复制的「直达链接」
 - 配对一次即记住：连接中心列出所有已保存电脑并实时探测 在线 / 离线 / 配对已失效，点「一键连接」直连；支持多台主机切换；再次打开 App 自动连回上次的电脑；电脑未开机时可从错误页「返回连接中心」
 - 包信息：应用名「刷题舱」，`applicationId com.quizdeck.app`，最低 Android 8.0（API 26），targetSdk 37；release 包使用本机调试密钥签名（自用侧载，未上架应用商店）
 - **前端热更新（免重装升级界面）**：电脑主机提供 `GET /api/app/bundle`（清单：版本、`bundleId`、zip 的 SHA-256、`minShell`）与 `GET /api/app/bundle.zip`（主机当前 `dist/renderer` 的 zip）；APK 连接成功后自动比对，若与当前运行的 bundle 不同则通过 **Capawesome Live Update** 插件下载并校验 SHA-256 → 设为 next → reload 生效；也可在「设置（我的）→ 界面更新 → 检查更新」手动触发。加载失败自动回滚：新包 15 秒内未 `ready()` 下次启动回退到上一版并拉黑该包；壳版本低于 `minShell` 时跳过并提示。原生壳（权限 / 插件 / 图标）改动仍需重新安装 APK
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.7.0.apk`；也可在 GitHub Actions 手动触发「Build Android APK」
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.8.0.apk`；也可在 GitHub Actions 手动触发「Build Android APK」
 
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
@@ -203,7 +204,7 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：122 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 15 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13）
+npm test               # Vitest：128 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 15 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接 6）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -231,6 +232,12 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.8.0
+- **APK 扫码连接电脑**：连接中心新增「扫码连接电脑」按钮，调用原生相机（`@capacitor/barcode-scanner` + ZXing，不依赖 Google Play 服务）扫描电脑端「设置 → 局域网连接」二维码（`?pair=配对码`）自动解析地址与配对码并配对；扫到直达链接二维码（`?token=…`）直接保存并连接；扫到纯地址自动填入并提示输入配对码；取消/无效码/配对过期均有明确提示
+- 扫码插件按需动态加载（不增加 Web 端首屏体积）；旧壳（1.7.0）热更新到新版前端时自动隐藏扫码按钮（按插件可用性检测）
+- APK 增加 CAMERA 权限（相机非必需特性，无相机设备仍可安装）；APK / 桌面端同步升级至 1.8.0
+- 新增 `tests/scan.test.ts`（6 例：二维码解析、能力检测、扫码调用与取消/失败归类），总测试 128
 
 ### v1.7.0
 - **APK 前端热更新（免重装升级界面）**：电脑主机新增 `GET /api/app/bundle`（清单：版本 / bundleId / SHA-256 / minShell）与 `GET /api/app/bundle.zip`（当前 `dist/renderer` 的 zip，缓存于内存）；APK 连接成功后自动比对并通过 **Capawesome Live Update 9** 插件下载、校验 SHA-256、切换并刷新；加载异常的包 15 秒未 `ready()` 下次启动自动回滚并拉黑；壳版本低于 `minShell` 时跳过并提示
@@ -296,7 +303,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 扫描件 / 图片型 PDF 不支持（无 OCR，需先转文字型 PDF）
 - 旧版 `.doc` / `.ppt` 请先另存为 `.docx` / `.pptx`
 - 手机端需要与电脑端在同一局域网；局域网 HTTP 非安全上下文，不支持 Service Worker 离线缓存（只做断线队列补传与主屏幕图标）
-- Android APK 为个人侧载包：使用调试密钥签名、未上架应用商店；APK 内暂不支持把 Anki / CSV / JSON 导出保存为手机文件（请在电脑端或手机浏览器中使用）；APK 首次配对需手动输入电脑地址 + 配对码或粘贴直达链接，暂未内置相机扫码
+- Android APK 为个人侧载包：使用调试密钥签名、未上架应用商店；APK 内暂不支持把 Anki / CSV / JSON 导出保存为手机文件（请在电脑端或手机浏览器中使用）；扫码连接需 APK 1.8.0+ 并授予相机权限（旧壳 1.7.0 热更新后不显示扫码入口，仍可手动地址 + 配对码或粘贴直达链接）
 - 热更新只覆盖 Web 前端（界面 / 交互逻辑），涉及原生壳（权限、插件、图标、SDK）的改动仍需重新安装 APK；桌面端自动更新依赖能访问 GitHub Releases，安装包未签名时 Windows 可能弹出 SmartScreen 提示
 - 考试进行中刷新页面不会恢复当次考试状态
 
