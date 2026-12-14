@@ -108,7 +108,8 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - **前端热更新（免重装升级界面）**：电脑主机提供 `GET /api/app/bundle`（清单：版本、`bundleId`、zip 的 SHA-256、`minShell`）与 `GET /api/app/bundle.zip`（主机当前 `dist/renderer` 的 zip）；APK 连接成功后自动比对，若与当前运行的 bundle 不同则通过 **Capawesome Live Update** 插件下载并校验 SHA-256 → 设为 next → reload 生效；也可在「设置（我的）→ 界面更新 → 检查更新」手动触发。加载失败自动回滚：新包 15 秒内未 `ready()` 下次启动回退到上一版并拉黑该包；壳版本低于 `minShell` 时跳过并提示。原生壳（权限 / 插件 / 图标）改动仍需重新安装 APK
 - **App 内自更新（v1.9.0 起，应用内下载新版 APK）**：桌面端打包时把同版本 APK 内置到 `resources/quizdeck-android.apk`（`npm run android:apk` 自动复制到 `build/quizdeck-android.apk`，electron-builder `extraResources` 带入）；主机提供 `GET /api/app/apk/info`（版本 / 大小 / SHA-256 / 文件名）与 `GET /api/app/apk`（安装包字节流，需设备凭据，支持 `?token=`）；App「设置（我的）→ App 更新」检查到主机版本高于当前壳版本后，经原生插件 **ApkUpdater**（`android/app/src/main/java/com/quizdeck/app/ApkUpdaterPlugin.java`）在后台下载并校验 SHA-256 到应用缓存目录 → FileProvider 调起系统安装器；首次需在系统设置允许「安装未知应用」（`REQUEST_INSTALL_PACKAGES`，返回后再点「安装已下载的更新」即可）。旧壳（≤1.8.0）无该插件时自动隐藏入口，需手动装一次 1.9.0 APK；Android 安全机制决定安装新 APK 仍需用户在系统安装界面确认一次，无法完全静默
 - **Android 17（API 37）本地网络权限（v1.10.1 起）**：APK 以 targetSdk 37 构建，Android 17 起访问局域网必须持有 `ACCESS_LOCAL_NETWORK` 运行时权限（「附近设备」权限组），否则系统静默丢弃所有局域网包（表现为「网络连接失败，请检查与电脑端的连接」，WebView 流量同样继承宿主权限）。现已声明权限并在原生插件 `LocalNetwork`（`android/app/src/main/java/com/quizdeck/app/LocalNetworkPlugin.java`）中提供 `check/request`：首次进入连接中心自动弹系统授权框；被拒后显示「授权本地网络」横幅可重新申请；连接/配对前也会自动确保授权。旧版 APK（≤1.10.0）在 Android 17 手机上需手动安装 1.10.1+
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.10.1.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
+- **全面屏 / 状态栏安全区适配（v1.10.2 起）**：Android 15+ 强制 edge-to-edge，Capacitor 9 的 SystemBars 在 WebView ≥140 时把状态栏高度通过 `env(safe-area-inset-top)` 交给网页（旧 WebView 由原生补齐内边距，不会重复留白）。已按安全区适配：移动端顶栏（`padding-top: calc(env(safe-area-inset-top) + 0.625rem)`）、吸顶暂无网络提示条、主内容底部留白（避开底部导航 + 手势条）、底部导航 `pb-safe`、连接中心整页安全区、底部抽屉弹窗；并通过 `SystemBars.setStyle` 让状态栏/导航栏图标颜色跟随应用主题（浅色主题深色图标 / 深色主题浅色图标），capacitor.config 增加 SystemBars（style LIGHT、initialViewportFitValueHint cover）
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.10.2.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
 
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
@@ -207,7 +208,7 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：144 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 17 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4）
+npm test               # Vitest：146 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 17 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -235,6 +236,11 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.10.2
+- **修复移动端顶部被状态栏遮挡**：Android 15+ 强制 edge-to-edge，Capacitor 9 在 WebView ≥140 时不再由原生留白而把状态栏高度通过 `env(safe-area-inset-top)` 传给网页；移动端顶栏、暂无网络提示条吸顶位置、主内容底部留白、连接中心整页均按安全区适配（旧 WebView 原生补齐，不重复留白）
+- 状态栏 / 导航栏图标颜色跟随主题：capacitor.config 增加 SystemBars（初始 LIGHT、viewport-fit cover 提示），主题切换时调用 `SystemBars.setStyle`（浅色主题深色图标、深色主题浅色图标）
+- 新增 `tests/systembars.test.ts`（2 例），总测试 146；APK / 桌面端同步升级至 1.10.2
 
 ### v1.10.1
 - **修复 Android 17（API 37）手机 App 连接电脑端提示「网络连接失败，请检查与电脑端的连接」**：Android 17 起 targetSdk 37 应用访问局域网需要 `ACCESS_LOCAL_NETWORK` 运行时权限（附近设备权限组），未授权时系统静默丢弃局域网数据包；现已在 AndroidManifest 声明权限并新增原生插件 `LocalNetwork`（check/request），首次进入连接中心自动弹出系统授权框，被拒后显示「授权本地网络」横幅可重新申请，启动连接与配对/一键连接前也会自动确保授权
