@@ -1,7 +1,7 @@
 {
   "name": "quizdeck",
   "productName": "QuizDeck",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "description": "QuizDeck 刷题舱 — 本地离线题库与刷题软件（电脑主机 + 局域网手机端）",
   "author": "QuizDeck",
