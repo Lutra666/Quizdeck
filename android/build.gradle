@@ -22,6 +22,10 @@ allprojects {
         google()
         mavenCentral()
     }
+    configurations.all {
+        // 扫码插件固定使用 ZXing（无需 Google Play 服务）：排除未使用的 ML Kit 条码识别库（约 30MB 原生库与 dex）
+        exclude group: 'com.google.mlkit', module: 'barcode-scanning'
+    }
 }
 
 task clean(type: Delete) {
