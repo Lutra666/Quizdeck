@@ -121,6 +121,10 @@ app.whenReady().then(async () => {
     await clickByText(w3, 'main button', '答题卡');
     await sleep(500);
     await capture(w3, 'mobile-answersheet.png');
+    // 移动端连接中心（已保存设备 + 一键连接）：清掉本机 token 后重新打开首页
+    await w3.webContents.executeJavaScript(`(() => { localStorage.removeItem('quizdeck_token_v1'); location.reload(); return true; })()`);
+    await sleep(3200);
+    await capture(w3, 'mobile-connect-center.png');
     w3.destroy();
 
     console.log('ALL SHOTS DONE');
