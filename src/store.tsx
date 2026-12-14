@@ -418,6 +418,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             if (r.status === 'available') toast(`发现新版 App v${r.version}，可在「设置 → App 更新」中下载安装`, 'info');
           });
         }
+        // 热更新 reload 后提示一次，让用户知道界面已更新
+        try {
+          const updatedTo = localStorage.getItem('quizdeck_live_updated_v1');
+          if (updatedTo) {
+            localStorage.removeItem('quizdeck_live_updated_v1');
+            toast(`界面已热更新到 v${updatedTo}`, 'ok');
+          }
+        } catch {
+          /* ignore */
+        }
       } catch (e) {
         setBootError((e as Error).message || '加载数据失败');
       }

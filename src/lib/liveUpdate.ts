@@ -149,6 +149,11 @@ export async function runLiveUpdate(deps: RunLiveUpdateDeps): Promise<LiveUpdate
   }
 
   await bridge.setNextBundle({ bundleId: manifest.bundleId });
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('quizdeck_live_updated_v1', manifest.version);
+  } catch {
+    /* ignore */
+  }
   const result: LiveUpdateResult = { status: 'updated', version: manifest.version, bundleId: manifest.bundleId, shellVersion };
   deps.onUpdated?.(result);
   if (deps.reloadDelayMs && deps.reloadDelayMs > 0) {
