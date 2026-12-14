@@ -910,5 +910,31 @@ html[data-mode="dark"] .rich-pre {
 }
 
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Android edge-to-edge 安全区适配（WebView ≥140 + viewport-fit=cover 时由 env() 提供状态栏/手势条高度；
+   旧 WebView 由 Capacitor SystemBars 原生补齐 WebView 内边距，此时 env() 为 0，不会重复留白） */
+.app-header-safe {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.625rem);
+}
+.sticky-below-header {
+  top: calc(52px + env(safe-area-inset-top, 0px));
+}
+@media (min-width: 768px) {
+  .sticky-below-header {
+    top: 0.75rem;
+  }
+}
+.main-mobile-pb {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 768px) {
+  .main-mobile-pb {
+    padding-bottom: 2.5rem;
+  }
+}
+.screen-safe-y {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 2.5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.5rem);
 }

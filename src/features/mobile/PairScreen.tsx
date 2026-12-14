@@ -288,7 +288,7 @@ export function PairScreen() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10">
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 screen-safe-y">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center text-center mb-6">
           <div className="seal w-14 h-14 text-2xl mb-3">题</div>

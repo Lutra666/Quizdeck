@@ -218,7 +218,7 @@ function MainLayout() {
       {/* 主区域 */}
       <div className="md:pl-[228px] min-h-screen flex flex-col">
         {/* 移动端顶栏 */}
-        <header className="md:hidden sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-line px-4 py-2.5 flex items-center gap-2.5">
+        <header className="md:hidden sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-line px-4 pb-2.5 app-header-safe flex items-center gap-2.5">
           <div className="seal w-8 h-8 text-base shrink-0">题</div>
           <div className="min-w-0 flex-1">
             <div className="font-display text-[16px] font-extrabold leading-tight tracking-tight">刷题舱</div>
@@ -231,7 +231,7 @@ function MainLayout() {
 
         {/* 离线暂存提示 */}
         {pendingCount > 0 && (
-          <div className="sticky top-[52px] md:top-3 z-40 px-3 md:px-6 md:max-w-4xl md:mx-auto md:w-full">
+          <div className="sticky sticky-below-header z-40 px-3 md:px-6 md:max-w-4xl md:mx-auto md:w-full">
             <div className="bg-warnsoft border border-warn/40 md:rounded-xl text-warnink px-4 py-2 text-xs flex items-center justify-between gap-2 shadow-card">
               <span className="flex items-center gap-1.5 leading-snug">
                 <WifiOff className="w-3.5 h-3.5 shrink-0" />
@@ -244,7 +244,7 @@ function MainLayout() {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 pb-24 md:pb-10">{content}</main>
+        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb">{content}</main>
       </div>
 
       {/* 移动端底部导航 */}

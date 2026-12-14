@@ -12,6 +12,7 @@ import { isNativeApp } from './lib/platform';
 import { autoCheckLiveUpdate, markAppReady } from './lib/liveUpdate';
 import { checkApkUpdate } from './lib/apkUpdate';
 import { ensureLocalNetworkPermission } from './lib/localNetwork';
+import { syncSystemBars } from './lib/systemBars';
 import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
@@ -697,6 +698,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     root.classList.toggle('dark', resolvedMode === 'dark');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', resolvedMode === 'dark' ? pal.dark[0] : pal.light[0]);
+    // 原生壳：状态栏/导航栏图标颜色跟随主题（浅色主题深色图标，深色主题浅色图标）
+    void syncSystemBars(resolvedMode);
   }, [palette, resolvedMode]);
 
   useEffect(() => {
