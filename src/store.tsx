@@ -10,6 +10,7 @@ import { normalizeHostInput, saveHost } from './lib/hosts';
 import type { SavedHost } from './lib/hosts';
 import { isNativeApp } from './lib/platform';
 import { autoCheckLiveUpdate, markAppReady } from './lib/liveUpdate';
+import { checkApkUpdate } from './lib/apkUpdate';
 import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
@@ -409,12 +410,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (pick) await loadBank(pick);
         // APK 原生壳：连接成功后静默检查主机上的前端热更新包（浏览器/桌面端为空操作）
         void autoCheckLiveUpdate();
+        // APK 原生壳：主机提供更新版 App 时提示可到设置中应用内更新
+        if (isNativeApp()) {
+          void checkApkUpdate().then((r) => {
+            if (r.status === 'available') toast(`发现新版 App v${r.version}，可在「设置 → App 更新」中下载安装`, 'info');
+          });
+        }
       } catch (e) {
         setBootError((e as Error).message || '加载数据失败');
       }
       void meRes;
     },
-    [loadBank]
+    [loadBank, toast]
   );
 
   const cbsRef = useRef({ refreshBanks, reloadActive, refreshProgress, refreshSettings, flushPending, bootData, loadBank });

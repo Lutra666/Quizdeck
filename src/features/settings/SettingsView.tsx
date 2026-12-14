@@ -25,6 +25,15 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { PALETTES, THEME_MODES } from '@/lib/themes';
 import { checkLiveUpdate } from '@/lib/liveUpdate';
 import { isNativeApp } from '@/lib/platform';
+import {
+  checkApkUpdate,
+  downloadApkUpdate,
+  installApkUpdate,
+  isApkUpdaterAvailable,
+  loadPendingApk,
+  pendingApkSizeMb,
+} from '@/lib/apkUpdate';
+import type { ApkUpdateCheck, PendingApkUpdate } from '@/lib/apkUpdate';
 import { AI_PROVIDERS, matchProvider } from '@shared/aiProviders';
 import { cx, Field, Toggle, Spinner } from '@/components/ui';
 
@@ -61,6 +70,10 @@ export function SettingsView() {
   const [serverName, setServerName] = useState('');
   const [updatingUi, setUpdatingUi] = useState(false);
   const isNative = isNativeApp();
+  const apkUpdaterAvailable = isApkUpdaterAvailable();
+  const [apkBusy, setApkBusy] = useState(false);
+  const [apkCheck, setApkCheck] = useState<ApkUpdateCheck | null>(null);
+  const [apkPending, setApkPending] = useState<PendingApkUpdate | null>(() => loadPendingApk());
   const [savingName, setSavingName] = useState(false);
 
   const loadNet = useCallback(
@@ -87,6 +100,27 @@ export function SettingsView() {
   useEffect(() => {
     if (isLocal) void loadNet();
   }, [isLocal, loadNet]);
+
+  useEffect(() => {
+    if (!apkUpdaterAvailable) return;
+    let cancelled = false;
+    void checkApkUpdate().then((r) => {
+      if (cancelled) return;
+      setApkCheck(r);
+      setApkPending(loadPendingApk());
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apkUpdaterAvailable]);
+
+  const apkBtnLabel = apkBusy
+    ? '处理中…'
+    : apkPending
+      ? `安装已下载的 v${apkPending.version}`
+      : apkCheck?.status === 'available'
+        ? `下载并安装 v${apkCheck.version}`
+        : '检查 App 更新';
 
   useEffect(() => {
     if (!isLocal || !network || !selectedUrl) {
@@ -155,6 +189,76 @@ export function SettingsView() {
     else if (r.status === 'need-shell') toast(`需要先安装新版 App 才能使用此界面更新（当前壳版本 ${r.shellVersion || '未知'}）`, 'info');
     else if (r.status === 'unsupported') toast('当前环境不支持界面热更新（浏览器端始终使用电脑端最新界面）', 'info');
     else if (r.status === 'error') toast(`检查更新失败：${r.message || '未知错误'}`, 'error');
+  };
+
+  /** App 本体（APK）更新：从电脑主机下载新版安装包 → 校验 SHA-256 → 调起系统安装界面 */
+  const handleApkUpdate = async () => {
+    if (apkBusy) return;
+    if (apkPending) {
+      setApkBusy(true);
+      const r = await installApkUpdate(apkPending);
+      setApkBusy(false);
+      if (!r.ok) {
+        setApkPending(loadPendingApk());
+        toast(r.message || '无法启动安装', 'error');
+      } else if (r.needPermission) {
+        toast('安装包已下载：请在系统设置中允许 QuizDeck「安装未知应用」，返回后再次点击「安装已下载的更新」', 'info');
+      } else {
+        toast('已打开系统安装界面，请按提示完成安装', 'ok');
+      }
+      return;
+    }
+    setApkBusy(true);
+    const r = await checkApkUpdate();
+    setApkCheck(r);
+    if (r.status === 'up-to-date') {
+      setApkBusy(false);
+      toast(`App 已是最新版本（v${r.shellVersion || r.version || ''}）`, 'ok');
+      return;
+    }
+    if (r.status === 'unsupported') {
+      setApkBusy(false);
+      toast('当前 App 版本不支持应用内更新，请手动安装新版 APK', 'info');
+      return;
+    }
+    if (r.status === 'unavailable') {
+      setApkBusy(false);
+      toast('电脑端未内置安装包，请从 GitHub Release 下载新版 APK', 'error');
+      return;
+    }
+    if (r.status !== 'available') {
+      setApkBusy(false);
+      toast(`检查 App 更新失败：${r.message || '未知错误'}`, 'error');
+      return;
+    }
+    const sizeText = pendingApkSizeMb(r.size);
+    const ok = await confirm({
+      title: `发现新版 App v${r.version}`,
+      message: `当前 App 版本 v${r.shellVersion || '未知'}。是否从电脑端下载新版安装包${sizeText ? `（约 ${sizeText}）` : ''}并安装？首次安装需在系统设置中允许 QuizDeck「安装未知应用」。`,
+      confirmText: '下载并安装',
+    });
+    if (!ok) {
+      setApkBusy(false);
+      return;
+    }
+    toast('正在从电脑端下载新版 App…', 'info');
+    const d = await downloadApkUpdate({ version: r.version || '', filename: r.filename, sha256: r.sha256 });
+    if (!d.ok || !d.pending) {
+      setApkBusy(false);
+      toast(d.message || '下载失败', 'error');
+      return;
+    }
+    setApkPending(d.pending);
+    const inst = await installApkUpdate(d.pending);
+    setApkBusy(false);
+    if (!inst.ok) {
+      setApkPending(loadPendingApk());
+      toast(inst.message || '无法启动安装', 'error');
+    } else if (inst.needPermission) {
+      toast('安装包已下载完成：请在系统设置中允许 QuizDeck「安装未知应用」，返回后再次点击「安装已下载的更新」', 'info');
+    } else {
+      toast('已打开系统安装界面，请按提示完成安装', 'ok');
+    }
   };
 
   const removeDevice = async (d: DeviceInfo) => {
@@ -374,11 +478,26 @@ export function SettingsView() {
                 <span className="font-medium">跟随电脑端实时更新</span>
               )}
             </div>
+            {apkUpdaterAvailable && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted">
+                  App 更新
+                  {apkPending
+                    ? `（待安装 v${apkPending.version}）`
+                    : apkCheck?.shellVersion
+                      ? `（当前 v${apkCheck.shellVersion}）`
+                      : ''}
+                </span>
+                <button className="btn btn-sm" onClick={() => void handleApkUpdate()} disabled={apkBusy}>
+                  {apkBusy ? <Spinner className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />} {apkBtnLabel}
+                </button>
+              </div>
+            )}
           </div>
           <div className="text-xs text-muted leading-relaxed">
             当前为移动端瘦客户端：可以刷题、查看统计与题库、上传文档给电脑端解析入库；删除题库、修改题目、系统设置与备份请在电脑端操作。
             {isNative
-              ? '连接电脑时会自动把界面同步为电脑端最新版（下载校验失败不生效，坏包下次启动自动回滚），也可点上方「检查更新」手动同步。'
+              ? '连接电脑时会自动把界面同步为电脑端最新版（下载校验失败不生效，坏包下次启动自动回滚），也可点上方「检查更新」手动同步；App 本体（原生壳）更新可从电脑端下载并直接调起安装。'
               : '界面由电脑端实时提供，电脑端升级后刷新页面即最新。'}
           </div>
           <button

@@ -71,6 +71,18 @@ function getBridge(): LiveUpdateBridge | null {
   return LiveUpdate as unknown as LiveUpdateBridge;
 }
 
+/** 当前原生壳（APK）版本名，如 1.9.0；浏览器/桌面端或失败时返回空串 */
+export async function getShellVersion(): Promise<string> {
+  if (!isNativeApp()) return '';
+  const bridge = getBridge();
+  if (!bridge) return '';
+  try {
+    return (await bridge.getVersionName()).versionName || '';
+  } catch {
+    return '';
+  }
+}
+
 export interface RunLiveUpdateDeps {
   bridge: LiveUpdateBridge;
   base: string;
