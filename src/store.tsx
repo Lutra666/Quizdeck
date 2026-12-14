@@ -514,6 +514,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToken('');
     setSseConnected(false);
     setMe((prev) => (prev ? { ...prev, deviceId: undefined, deviceName: undefined } : prev));
+    setBootError('');
+    setPairError(null);
     setNeedPair(true);
     setBanks([]);
     setBank(null);

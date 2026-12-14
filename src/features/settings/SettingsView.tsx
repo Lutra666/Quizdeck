@@ -129,7 +129,7 @@ export function SettingsView() {
 
   const copyDirectLink = async (d: DeviceInfo) => {
     if (!d.token || !selectedUrl) return;
-    const payload = `${selectedUrl}/?token=${encodeURIComponent(d.token)}`;
+    const payload = `${selectedUrl.replace(/\/+$/, '')}/?token=${encodeURIComponent(d.token)}`;
     try {
       await navigator.clipboard.writeText(payload);
       toast(`已复制「${d.name}」的直达链接：发到这台手机的浏览器打开即可免扫码连接`, 'ok');
@@ -354,14 +354,14 @@ export function SettingsView() {
             onClick={async () => {
               const ok = await confirm({
                 title: '断开与电脑端的连接？',
-                message: '断开后需要重新扫码或输入配对码才能继续使用。',
+                message: '已配对的电脑会保留在本机「连接中心」，之后打开页面或点「一键连接」即可重新连回，无需再扫码。',
                 confirmText: '断开连接',
                 danger: true,
               });
               if (ok) disconnect();
             }}
           >
-            <Unplug className="w-3.5 h-3.5" /> 断开连接 / 重新配对
+            <Unplug className="w-3.5 h-3.5" /> 断开连接 / 切换设备
           </button>
         </div>
       )}

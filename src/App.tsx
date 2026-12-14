@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AppProvider, useApp } from './store';
 import type { ViewName } from './store';
+import { getToken } from './api';
 import { PracticeView } from './features/practice/PracticeView';
 import { BanksView } from './features/banks/BanksView';
 import { BankDetail } from './features/banks/BankDetail';
@@ -96,15 +97,24 @@ function BootSplash() {
 }
 
 function BootError({ msg }: { msg: string }) {
+  const app = useApp();
+  const hasSaved = getToken() !== '';
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="card p-6 max-w-md w-full text-center space-y-3">
         <TriangleAlert className="w-8 h-8 text-bad mx-auto" />
         <div className="font-semibold">无法连接电脑端服务</div>
         <div className="text-sm text-muted leading-relaxed break-words">{msg}</div>
-        <button className="btn btn-primary btn-sm" onClick={() => window.location.reload()}>
-          <RefreshCw className="w-3.5 h-3.5" /> 重试
-        </button>
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          <button className="btn btn-primary btn-sm" onClick={() => window.location.reload()}>
+            <RefreshCw className="w-3.5 h-3.5" /> 重试
+          </button>
+          {hasSaved && (
+            <button className="btn btn-sm" onClick={() => app.disconnect()}>
+              <WifiOff className="w-3.5 h-3.5" /> 返回连接中心（切换设备）
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
