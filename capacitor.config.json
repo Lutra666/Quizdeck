@@ -8,6 +8,11 @@
     "cleartext": true
   },
   "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "LIGHT",
+      "initialViewportFitValueHint": "cover"
+    },
     "LiveUpdate": {
       "readyTimeout": 15000,
       "autoBlockRolledBackBundles": true,
