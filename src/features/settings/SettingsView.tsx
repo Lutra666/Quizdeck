@@ -1,0 +1,615 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  Palette,
+  Wifi,
+  Sparkles,
+  Database,
+  Info,
+  RefreshCw,
+  Copy,
+  Trash2,
+  Download,
+  Upload,
+  Smartphone,
+  Eye,
+  EyeOff,
+  Unplug,
+  CheckCircle2,
+} from 'lucide-react';
+import type { DeviceInfo, NetworkInfo } from '@shared/types';
+import { useApp } from '@/store';
+import { api, BACKUP_URL } from '@/api';
+import { formatDateTime, formatRelative } from '@/lib/format';
+import { cx, Field, Toggle, Spinner } from '@/components/ui';
+
+export function SettingsView() {
+  const app = useApp();
+  const {
+    isLocal,
+    me,
+    settings,
+    refreshSettings,
+    refreshBanks,
+    reloadActive,
+    refreshProgress,
+    toast,
+    confirm,
+    theme,
+    setTheme,
+    fontScale,
+    setFontScale,
+    activeBankId,
+    bank,
+    disconnect,
+  } = app;
+
+  /* ---------- LAN state ---------- */
+  const [network, setNetwork] = useState<NetworkInfo | null>(null);
+  const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const [selectedUrl, setSelectedUrl] = useState('');
+  const [qr, setQr] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [serverName, setServerName] = useState('');
+  const [savingName, setSavingName] = useState(false);
+
+  const loadNet = useCallback(
+    async (refreshCode = false) => {
+      setRefreshing(true);
+      try {
+        if (refreshCode) await api.refreshPairing();
+        const [info, devs] = await Promise.all([api.network(), api.devices()]);
+        setNetwork(info);
+        setDevices(devs.devices);
+        setSelectedUrl((prev) => {
+          if (prev && info.urls.some((u) => u.url === prev)) return prev;
+          return (info.urls.find((u) => u.recommended) || info.urls[0])?.url || '';
+        });
+      } catch (e) {
+        toast((e as Error).message || '获取网络信息失败', 'error');
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [toast]
+  );
+
+  useEffect(() => {
+    if (isLocal) void loadNet();
+  }, [isLocal, loadNet]);
+
+  useEffect(() => {
+    if (!isLocal || !network || !selectedUrl) {
+      setQr('');
+      return;
+    }
+    const payload = `${selectedUrl}?pair=${network.pairingCode}`;
+    QRCode.toDataURL(payload, { width: 420, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
+      .then(setQr)
+      .catch(() => setQr(''));
+  }, [isLocal, network, selectedUrl]);
+
+  useEffect(() => {
+    setServerName(settings?.serverName || '');
+  }, [settings?.serverName]);
+
+  const saveServerName = async () => {
+    if (!serverName.trim()) {
+      toast('主机名称不能为空', 'error');
+      return;
+    }
+    setSavingName(true);
+    try {
+      await api.updateSettings({ serverName: serverName.trim() });
+      await refreshSettings();
+      toast('主机名称已保存', 'ok');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const copyLink = async () => {
+    if (!network || !selectedUrl) return;
+    const payload = `${selectedUrl}?pair=${network.pairingCode}`;
+    try {
+      await navigator.clipboard.writeText(payload);
+      toast('连接链接已复制', 'ok');
+    } catch {
+      toast('复制失败，请手动复制下方地址', 'error');
+    }
+  };
+
+  const removeDevice = async (d: DeviceInfo) => {
+    const ok = await confirm({
+      title: `移除设备「${d.name}」？`,
+      message: '移除后该手机需要重新扫码或输入配对码才能连接。',
+      confirmText: '移除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.removeDevice(d.id);
+      toast('设备已移除', 'ok');
+      void loadNet();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
+  /* ---------- AI state ---------- */
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiBase, setAiBase] = useState('');
+  const [aiModel, setAiModel] = useState('');
+  const [aiKey, setAiKey] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
+
+  useEffect(() => {
+    if (!settings) return;
+    setAiEnabled(settings.ai.enabled);
+    setAiBase(settings.ai.baseUrl);
+    setAiModel(settings.ai.model);
+  }, [settings]);
+
+  const saveAi = async (clearKey = false) => {
+    setSavingAi(true);
+    try {
+      await api.updateSettings({
+        ai: {
+          enabled: aiEnabled,
+          baseUrl: aiBase.trim(),
+          model: aiModel.trim(),
+          ...(clearKey ? { clearKey: true } : aiKey.trim() ? { apiKey: aiKey.trim() } : {}),
+        },
+      });
+      setAiKey('');
+      await refreshSettings();
+      toast(clearKey ? '已清除 API Key' : 'AI 配置已保存', 'ok');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setSavingAi(false);
+    }
+  };
+
+  const testAi = async () => {
+    setTesting(true);
+    try {
+      const r = await api.testAi({
+        baseUrl: aiBase.trim(),
+        model: aiModel.trim(),
+        apiKey: aiKey.trim() || undefined,
+      });
+      toast(r.message, r.ok ? 'ok' : 'error');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  /* ---------- data / backup ---------- */
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+
+  const handleImportBackup = async (file: File) => {
+    setImporting(true);
+    try {
+      const text = await file.text();
+      let data: unknown;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error('文件不是有效的 JSON');
+      }
+      const obj = data as { app?: string; banks?: unknown[] };
+      if (obj?.app !== 'quizdeck' || !Array.isArray(obj.banks)) {
+        throw new Error('不是有效的 QuizDeck 备份文件');
+      }
+      const ok = await confirm({
+        title: '导入备份并覆盖当前数据？',
+        message: `备份包含 ${obj.banks.length} 个题库。导入后会替换当前全部题库与做题记录（设备配对与 AI 配置保留）。`,
+        confirmText: '导入并覆盖',
+        danger: true,
+      });
+      if (!ok) return;
+      await api.importBackup(data);
+      await Promise.all([refreshBanks(), reloadActive(), refreshSettings()]);
+      toast('备份已导入', 'ok');
+    } catch (e) {
+      toast((e as Error).message || '导入失败', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const restoreBuiltin = async () => {
+    const ok = await confirm({
+      title: '恢复内置 30 题题库？',
+      message: '内置题库的题目将恢复为初始 30 题，其做题记录会被清空；自定义题库不受影响。',
+      confirmText: '恢复',
+    });
+    if (!ok) return;
+    try {
+      await api.restoreBuiltin();
+      await refreshBanks();
+      if (activeBankId === 'builtin') await reloadActive();
+      toast('内置题库已恢复', 'ok');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
+  const clearCurrentProgress = async () => {
+    if (!activeBankId) return;
+    const ok = await confirm({
+      title: `清空「${bank?.name || '当前题库'}」的做题记录？`,
+      message: '将清空该题库的答题记录、错题本、收藏夹与每日统计，题目本身不受影响。',
+      confirmText: '清空记录',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.clearProgress(activeBankId);
+      await refreshProgress(activeBankId);
+      toast('做题记录已清空', 'ok');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
+  /* ---------- render ---------- */
+
+  const pairUrl = network && selectedUrl ? `${selectedUrl}?pair=${network.pairingCode}` : '';
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-bold">{isLocal ? '设置' : '我的'}</h1>
+        <p className="text-sm text-muted mt-0.5">
+          {isLocal ? '外观、局域网连接、AI 解析与数据备份' : '连接状态与外观偏好'}
+        </p>
+      </div>
+
+      {/* 移动端连接信息 */}
+      {!isLocal && (
+        <div className="card p-4 sm:p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Smartphone className="w-4 h-4 text-primary" /> 已连接到电脑端
+          </div>
+          <div className="rounded-xl bg-surface2 border border-line px-4 py-3 text-sm space-y-1.5">
+            <div className="flex justify-between gap-3">
+              <span className="text-muted">主机</span>
+              <span className="font-medium">{me?.serverName || 'QuizDeck 主机'}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted">本机设备</span>
+              <span className="font-medium">{me?.deviceName || '已配对设备'}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted">数据位置</span>
+              <span className="font-medium">保存在电脑端，本机不存题目数据</span>
+            </div>
+          </div>
+          <div className="text-xs text-muted leading-relaxed">
+            当前为移动端瘦客户端：可以刷题、查看统计与题库、上传文档给电脑端解析入库；删除题库、修改题目、系统设置与备份请在电脑端操作。
+          </div>
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={async () => {
+              const ok = await confirm({
+                title: '断开与电脑端的连接？',
+                message: '断开后需要重新扫码或输入配对码才能继续使用。',
+                confirmText: '断开连接',
+                danger: true,
+              });
+              if (ok) disconnect();
+            }}
+          >
+            <Unplug className="w-3.5 h-3.5" /> 断开连接 / 重新配对
+          </button>
+        </div>
+      )}
+
+      {/* 外观 */}
+      <div className="card p-4 sm:p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Palette className="w-4 h-4 text-primary" /> 外观
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs text-muted w-14">主题</span>
+          <div className="flex gap-1.5">
+            {(
+              [
+                ['auto', '跟随系统'],
+                ['light', '浅色'],
+                ['dark', '深色'],
+              ] as const
+            ).map(([val, label]) => (
+              <button key={val} className={cx('btn btn-sm', theme === val && 'btn-primary')} onClick={() => setTheme(val)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs text-muted w-14">字号</span>
+          <div className="flex gap-1.5">
+            {(
+              [
+                [0, '小'],
+                [1, '标准'],
+                [2, '大'],
+              ] as const
+            ).map(([val, label]) => (
+              <button key={val} className={cx('btn btn-sm', fontScale === val && 'btn-primary')} onClick={() => setFontScale(val)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-muted ml-1">切换后全局立即生效</span>
+        </div>
+      </div>
+
+      {/* 局域网连接（仅电脑端） */}
+      {isLocal && (
+        <div className="card p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Wifi className="w-4 h-4 text-primary" /> 局域网连接（手机端）
+            </div>
+            <button className="btn btn-sm" onClick={() => void loadNet(true)} disabled={refreshing}>
+              {refreshing ? <Spinner /> : <RefreshCw className="w-3.5 h-3.5" />} 刷新配对码
+            </button>
+          </div>
+
+          {!network ? (
+            <div className="text-sm text-muted flex items-center gap-2 py-4">
+              <Spinner /> 正在获取局域网地址…
+            </div>
+          ) : (
+            <>
+              <div className="grid md:grid-cols-[auto_1fr] gap-5">
+                {/* 二维码 */}
+                <div className="flex flex-col items-center gap-3 mx-auto md:mx-0">
+                  <div className="p-2.5 rounded-2xl bg-white border border-line shadow-card">
+                    {qr ? (
+                      <img src={qr} alt="配对二维码" className="w-44 h-44 block" />
+                    ) : (
+                      <div className="w-44 h-44 flex items-center justify-center text-muted text-xs">无可用局域网地址</div>
+                    )}
+                  </div>
+                  <div className="text-center">
+                    <div className="text-[11px] text-muted mb-1">或输入 6 位配对码</div>
+                    <div className="font-mono text-2xl font-extrabold tracking-[0.35em] text-primary pl-[0.35em] select-all">
+                      {network.pairingCode}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 地址与设备 */}
+                <div className="space-y-3 min-w-0">
+                  <div>
+                    <div className="text-xs font-semibold text-muted mb-1.5">局域网访问地址（选择电脑当前联网的网卡）</div>
+                    {network.urls.length === 0 ? (
+                      <div className="text-xs text-badink bg-badsoft border border-bad/30 rounded-xl px-3 py-2.5">
+                        未检测到局域网 IP：请确认电脑已连接 Wi-Fi 或路由器（不是仅本机热点/离线状态）。
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {network.urls.map((u) => (
+                          <label
+                            key={u.url}
+                            className={cx(
+                              'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm cursor-pointer transition-colors',
+                              selectedUrl === u.url ? 'border-primary bg-primarysoft' : 'border-line hover:border-primary/60'
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name="lan-url"
+                              className="accent-[var(--primary)]"
+                              checked={selectedUrl === u.url}
+                              onChange={() => setSelectedUrl(u.url)}
+                            />
+                            <span className="font-mono text-[13px] break-all">{u.url}</span>
+                            <span className="text-[11px] text-muted ml-auto shrink-0 max-w-[40%] truncate">{u.adapter}</span>
+                            {u.recommended && <span className="chip bg-oksoft text-okink shrink-0">推荐</span>}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {pairUrl && (
+                      <div className="flex items-center gap-2 mt-2">
+                        <code className="text-[11px] bg-surface2 border border-line rounded-lg px-2.5 py-1.5 break-all flex-1 font-mono">
+                          {pairUrl}
+                        </code>
+                        <button className="btn btn-sm shrink-0" onClick={() => void copyLink()}>
+                          <Copy className="w-3.5 h-3.5" /> 复制
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <Field label="主机名称（手机配对后显示）">
+                        <input className="input !py-2" value={serverName} onChange={(e) => setServerName(e.target.value)} placeholder="例如：书房电脑" />
+                      </Field>
+                    </div>
+                    <button className="btn btn-sm" onClick={() => void saveServerName()} disabled={savingName}>
+                      保存
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 已配对设备 */}
+              <div>
+                <div className="text-xs font-semibold text-muted mb-1.5">已配对设备（{devices.length}）</div>
+                {devices.length === 0 ? (
+                  <div className="text-xs text-muted rounded-xl bg-surface2 border border-line px-3 py-2.5">
+                    还没有手机配对。用手机相机 / 微信扫描上方二维码，或在手机浏览器打开地址后输入配对码。
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {devices.map((d) => (
+                      <div key={d.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
+                        <Smartphone className="w-4 h-4 text-muted shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium truncate">{d.name}</div>
+                          <div className="text-[11px] text-muted">
+                            IP {d.ip} · 配对 {formatDateTime(d.createdAt)} · 最近活跃 {formatRelative(d.lastSeenAt)}
+                          </div>
+                        </div>
+                        <button className="btn btn-sm btn-danger shrink-0" onClick={() => void removeDevice(d)}>
+                          <Unplug className="w-3.5 h-3.5" /> 移除
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-surface2 border border-line px-4 py-3 text-xs text-muted leading-relaxed space-y-1">
+                <div className="font-semibold text-ink flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5" /> 手机连不上？按顺序排查
+                </div>
+                <div>1. 手机和电脑连接同一个 Wi-Fi / 路由器（不要用访客网络）。</div>
+                <div>2. 首次启动若弹出 Windows 防火墙提示，请勾选「专用网络」并允许访问。</div>
+                <div>3. 路由器若开启了「AP 隔离 / 客户端隔离」，手机与电脑无法互访，需关闭。</div>
+                <div>4. 电脑不要休眠；手机端遇到「主机离线」时重新打开页面即可。</div>
+                <div>5. 微信内置浏览器扫码打不开时，点击右上角「在浏览器中打开」或手动输入上方地址。</div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* AI 解析（仅电脑端） */}
+      {isLocal && (
+        <div className="card p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Sparkles className="w-4 h-4 text-primary" /> AI 解析（可选）
+            </div>
+            <Toggle checked={aiEnabled} onChange={setAiEnabled} />
+          </div>
+          <div className="text-xs text-muted leading-relaxed">
+            开启后可在「导入文档」中选择 AI 解析（兼容 OpenAI 接口，如 OpenAI / DeepSeek / 通义千问 等）。
+            API Key 只保存在电脑端，不会发送到手机；不配置或调用失败时自动回退本地规则解析，日常使用完全离线。
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="API Base URL">
+              <input className="input" value={aiBase} onChange={(e) => setAiBase(e.target.value)} placeholder="https://api.openai.com/v1" />
+            </Field>
+            <Field label="模型">
+              <input className="input" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="gpt-4o-mini" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    API Key {settings?.ai.hasKey && <span className="chip bg-oksoft text-okink">已保存</span>}
+                  </span>
+                }
+                hint={settings?.ai.hasKey ? '已保存 Key；留空保持不变，输入新值可替换' : '仅保存在本机数据目录'}
+              >
+                <div className="flex gap-2">
+                  <input
+                    className="input font-mono"
+                    type={showKey ? 'text' : 'password'}
+                    value={aiKey}
+                    onChange={(e) => setAiKey(e.target.value)}
+                    placeholder={settings?.ai.hasKey ? '••••••••（留空保持不变）' : 'sk-...'}
+                    autoComplete="off"
+                  />
+                  <button className="btn shrink-0 !px-2.5" onClick={() => setShowKey((v) => !v)} title={showKey ? '隐藏' : '显示'}>
+                    {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </Field>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <button className="btn btn-primary btn-sm" onClick={() => void saveAi(false)} disabled={savingAi}>
+              {savingAi ? <Spinner /> : <CheckCircle2 className="w-3.5 h-3.5" />} 保存 AI 配置
+            </button>
+            <button className="btn btn-sm" onClick={() => void testAi()} disabled={testing}>
+              {testing ? <Spinner /> : <Sparkles className="w-3.5 h-3.5" />} 测试连接
+            </button>
+            {settings?.ai.hasKey && (
+              <button className="btn btn-sm btn-danger" onClick={() => void saveAi(true)} disabled={savingAi}>
+                清除已保存的 Key
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 数据（仅电脑端） */}
+      {isLocal && (
+        <div className="card p-4 sm:p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Database className="w-4 h-4 text-primary" /> 数据备份与恢复
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a className="btn btn-sm" href={BACKUP_URL} download>
+              <Download className="w-3.5 h-3.5" /> 导出全量备份（JSON）
+            </a>
+            <button className="btn btn-sm" onClick={() => fileInputRef.current?.click()} disabled={importing}>
+              {importing ? <Spinner /> : <Upload className="w-3.5 h-3.5" />} 导入备份
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void handleImportBackup(f);
+              }}
+            />
+            <button className="btn btn-sm" onClick={() => void restoreBuiltin()}>
+              <RefreshCw className="w-3.5 h-3.5" /> 恢复内置 30 题
+            </button>
+            <button className="btn btn-sm btn-danger" onClick={() => void clearCurrentProgress()} disabled={!bank}>
+              <Trash2 className="w-3.5 h-3.5" /> 清空当前题库记录
+            </button>
+          </div>
+          <div className="text-xs text-muted leading-relaxed">
+            所有数据保存在本机数据目录（data.json + snapshots 自动快照，保留最近 10 份）。备份文件不包含 API Key。
+            换电脑时把备份 JSON 导入新电脑即可恢复全部题库与做题记录。
+          </div>
+        </div>
+      )}
+
+      {/* 关于 */}
+      <div className="card p-4 sm:p-5 space-y-2 text-xs text-muted leading-relaxed">
+        <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <Info className="w-4 h-4 text-primary" /> 关于 QuizDeck 刷题舱
+        </div>
+        <div>版本 {me?.version || '1.0.0'} · 电脑端为主机（题库存储 / 文档解析 / 局域网服务），手机浏览器扫码即用。</div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 items-center">
+          <span>
+            <span className="kbd">1</span>–<span className="kbd">4</span> / <span className="kbd">A</span>–<span className="kbd">D</span> 选择选项
+          </span>
+          <span>
+            <span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
+          </span>
+          <span>
+            <span className="kbd">Enter</span> 填空题提交
+          </span>
+          <span>
+            <span className="kbd">Esc</span> 关闭弹窗
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

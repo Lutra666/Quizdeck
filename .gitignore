@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+
+# build outputs
+dist/
+release/
+electron/main.cjs
+
+# local data / test data
+.data/
+.data-test/
+fixtures/
+
+# misc
+*.log
+.DS_Store
+Thumbs.db
+*.local
+.vite/

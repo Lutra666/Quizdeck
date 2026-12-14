@@ -1,0 +1,634 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { Bank, BankMeta, BankProgress, MeResponse, PublicSettings } from '@shared/types';
+import { gradeAnswer } from '@shared/grade';
+import { applyAnswer, localDateKey } from '@shared/mastery';
+import { api, ApiError, getToken, setToken } from './api';
+import { enqueueOp, flushOps, queueSize } from './lib/offline';
+import type { PendingOp } from './lib/offline';
+
+export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
+export type ToastKind = 'info' | 'ok' | 'error';
+export interface ToastItem {
+  id: number;
+  text: string;
+  kind: ToastKind;
+}
+export interface ConfirmOpts {
+  title: string;
+  message?: string;
+  confirmText?: string;
+  cancelText?: string;
+  danger?: boolean;
+}
+export interface ConfirmState {
+  opts: ConfirmOpts;
+  resolve: (v: boolean) => void;
+}
+
+interface AppContextValue {
+  isLocal: boolean;
+  me: MeResponse | null;
+  pairError: string | null;
+  needPair: boolean;
+  pairWithCode: (code: string) => Promise<boolean>;
+  disconnect: () => void;
+
+  banks: BankMeta[];
+  activeBankId: string;
+  bank: Bank | null;
+  progress: BankProgress | null;
+  settings: PublicSettings | null;
+  loadingBank: boolean;
+
+  view: ViewName;
+  viewParam: string | null;
+  navigate: (view: ViewName, param?: string | null) => void;
+
+  setActiveBank: (id: string) => void;
+  refreshBanks: () => Promise<void>;
+  reloadActive: () => Promise<void>;
+  refreshProgress: (bankId?: string) => Promise<void>;
+  refreshSettings: () => Promise<void>;
+
+  submitAnswers: (items: { questionId: string; answer: unknown; selfCorrect?: boolean }[]) => Promise<{ questionId: string; correct: boolean }[]>;
+  toggleFav: (questionId: string) => Promise<void>;
+
+  theme: 'auto' | 'light' | 'dark';
+  setTheme: (t: 'auto' | 'light' | 'dark') => void;
+  fontScale: 0 | 1 | 2;
+  setFontScale: (n: 0 | 1 | 2) => void;
+
+  toasts: ToastItem[];
+  toast: (text: string, kind?: ToastKind) => void;
+  dismissToast: (id: number) => void;
+  confirmState: ConfirmState | null;
+  confirm: (opts: ConfirmOpts) => Promise<boolean>;
+  closeConfirm: (v: boolean) => void;
+
+  pendingCount: number;
+  flushPending: () => Promise<void>;
+  sseConnected: boolean;
+  booted: boolean;
+  bootError: string | null;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used within AppProvider');
+  return ctx;
+}
+
+const ACTIVE_BANK_KEY = 'quizdeck_active_bank_v1';
+const UI_KEY = 'quizdeck_ui_v1';
+
+function loadUi(): { theme: 'auto' | 'light' | 'dark'; fontScale: 0 | 1 | 2 } {
+  try {
+    const raw = localStorage.getItem(UI_KEY);
+    if (raw) {
+      const d = JSON.parse(raw) as { theme?: string; fontScale?: number };
+      return {
+        theme: d.theme === 'light' || d.theme === 'dark' ? d.theme : 'auto',
+        fontScale: d.fontScale === 0 || d.fontScale === 2 ? d.fontScale : 1,
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { theme: 'auto', fontScale: 1 };
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const initialUi = loadUi();
+  const [booted, setBooted] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [needPair, setNeedPair] = useState(false);
+  const [pairError, setPairError] = useState<string | null>(null);
+
+  const [banks, setBanks] = useState<BankMeta[]>([]);
+  const [activeBankId, setActiveBankId] = useState('');
+  const [bank, setBank] = useState<Bank | null>(null);
+  const [progress, setProgress] = useState<BankProgress | null>(null);
+  const [settings, setSettings] = useState<PublicSettings | null>(null);
+  const [loadingBank, setLoadingBank] = useState(false);
+
+  const [view, setView] = useState<ViewName>('practice');
+  const [viewParam, setViewParam] = useState<string | null>(null);
+
+  const [theme, setThemeState] = useState<'auto' | 'light' | 'dark'>(initialUi.theme);
+  const [fontScale, setFontScaleState] = useState<0 | 1 | 2>(initialUi.fontScale);
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [sseConnected, setSseConnected] = useState(false);
+
+  const activeBankIdRef = useRef(activeBankId);
+  activeBankIdRef.current = activeBankId;
+  const bankRef = useRef(bank);
+  bankRef.current = bank;
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const meRef = useRef(me);
+  meRef.current = me;
+
+  const toast = useCallback((text: string, kind: ToastKind = 'info') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, text, kind }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 2800);
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const confirm = useCallback((opts: ConfirmOpts) => {
+    return new Promise<boolean>((resolve) => {
+      setConfirmState({ opts, resolve });
+    });
+  }, []);
+  const closeConfirm = useCallback(
+    (v: boolean) => {
+      setConfirmState((cur) => {
+        if (cur) cur.resolve(v);
+        return null;
+      });
+    },
+    []
+  );
+
+  const navigate = useCallback((next: ViewName, param: string | null = null) => {
+    setView(next);
+    setViewParam(param);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  /* ---------- data loading ---------- */
+
+  const loadBank = useCallback(async (id: string) => {
+    if (!id) return;
+    setActiveBankId(id);
+    try {
+      localStorage.setItem(ACTIVE_BANK_KEY, id);
+    } catch {
+      /* ignore */
+    }
+    setLoadingBank(true);
+    try {
+      const [b, p] = await Promise.all([api.bank(id), api.progress(id)]);
+      setBank(b);
+      setProgress(p);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        try {
+          const r = await api.banks();
+          setBanks(r.banks);
+          const pick = r.banks.find((x) => x.id === 'builtin')?.id || r.banks[0]?.id || '';
+          if (pick && pick !== id) {
+            const [b2, p2] = await Promise.all([api.bank(pick), api.progress(pick)]);
+            setActiveBankId(pick);
+            setBank(b2);
+            setProgress(p2);
+            try {
+              localStorage.setItem(ACTIVE_BANK_KEY, pick);
+            } catch {
+              /* ignore */
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    } finally {
+      setLoadingBank(false);
+    }
+  }, []);
+
+  const reloadActive = useCallback(async () => {
+    const id = activeBankIdRef.current;
+    if (!id) return;
+    try {
+      const [b, p] = await Promise.all([api.bank(id), api.progress(id)]);
+      setBank(b);
+      setProgress(p);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        try {
+          const r = await api.banks();
+          setBanks(r.banks);
+          const pick = r.banks.find((x) => x.id === 'builtin')?.id || r.banks[0]?.id || '';
+          if (pick) loadBank(pick);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, [loadBank]);
+
+  const refreshBanks = useCallback(async () => {
+    try {
+      const r = await api.banks();
+      setBanks(r.banks);
+      const cur = activeBankIdRef.current;
+      if (cur && !r.banks.some((b) => b.id === cur)) {
+        const pick = r.banks.find((b) => b.id === 'builtin')?.id || r.banks[0]?.id || '';
+        if (pick) loadBank(pick);
+        return;
+      }
+      const meta = r.banks.find((b) => b.id === cur);
+      const loaded = bankRef.current;
+      if (meta && loaded && loaded.id === cur && (meta.updatedAt !== loaded.updatedAt || meta.questionCount !== loaded.questions.length)) {
+        reloadActive();
+      }
+    } catch {
+      /* offline: keep current state */
+    }
+  }, [loadBank, reloadActive]);
+
+  const refreshProgress = useCallback(async (bankId?: string) => {
+    const id = bankId || activeBankIdRef.current;
+    if (!id) return;
+    try {
+      const p = await api.progress(id);
+      if (id === activeBankIdRef.current) setProgress(p);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const refreshSettings = useCallback(async () => {
+    try {
+      const s = await api.settings();
+      setSettings(s);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  /* ---------- offline queue ---------- */
+
+  const flushInFlight = useRef(false);
+  const flushPending = useCallback(async () => {
+    if (flushInFlight.current) return;
+    const before = queueSize();
+    if (!before) {
+      setPendingCount(0);
+      return;
+    }
+    flushInFlight.current = true;
+    try {
+      const remaining = await flushOps(async (op: PendingOp) => {
+        try {
+          if (op.kind === 'answers') await api.submitAnswers(op.bankId, op.items);
+          else if (op.kind === 'fav') await api.toggleFav(op.bankId, op.questionId);
+          return true;
+        } catch (e) {
+          if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) return false;
+          if (e instanceof ApiError && (e.status === 404 || e.status === 400)) return true;
+          return false;
+        }
+      });
+      setPendingCount(remaining);
+      if (remaining === 0 && before > 0) {
+        toast(`离线暂存的 ${before} 条记录已同步到电脑端`, 'ok');
+        refreshProgress();
+      }
+    } finally {
+      flushInFlight.current = false;
+    }
+  }, [toast, refreshProgress]);
+
+  /* ---------- answering ---------- */
+
+  const submitAnswers = useCallback(
+    async (items: { questionId: string; answer: unknown; selfCorrect?: boolean }[]): Promise<{ questionId: string; correct: boolean }[]> => {
+      const bid = activeBankIdRef.current;
+      const b = bankRef.current;
+      if (!bid || !b || !items.length) return [];
+      const now = Date.now();
+      const dateKey = localDateKey(now);
+      const results = items.map((it) => {
+        const q = b.questions.find((x) => x.id === it.questionId);
+        return {
+          questionId: it.questionId,
+          correct: q ? it.selfCorrect === true || gradeAnswer(q, it.answer) : false,
+          answer: it.answer,
+        };
+      });
+      setProgress((prev) => {
+        const base: BankProgress = prev
+          ? { ...prev, records: { ...prev.records }, favIds: [...prev.favIds], daily: { ...prev.daily } }
+          : { records: {}, favIds: [], daily: {} };
+        for (const r of results) {
+          base.records[r.questionId] = applyAnswer(base.records[r.questionId], r.correct, r.answer, now);
+          const day = base.daily[dateKey] ?? { answered: 0, correct: 0 };
+          day.answered += 1;
+          if (r.correct) day.correct += 1;
+          base.daily[dateKey] = { ...day };
+        }
+        return base;
+      });
+      try {
+        const resp = await api.submitAnswers(bid, items);
+        return resp.results;
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+          const n = enqueueOp({ kind: 'answers', bankId: bid, items });
+          setPendingCount(n);
+          toast(`与电脑端连接中断，已暂存 ${items.length} 条答题记录，重连后自动同步`, 'info');
+        } else {
+          toast((e as Error).message || '提交失败', 'error');
+        }
+        return results.map((r) => ({ questionId: r.questionId, correct: r.correct }));
+      }
+    },
+    [toast]
+  );
+
+  const toggleFav = useCallback(
+    async (questionId: string) => {
+      const bid = activeBankIdRef.current;
+      if (!bid) return;
+      setProgress((prev) => {
+        const base: BankProgress = prev
+          ? { ...prev, favIds: [...prev.favIds] }
+          : { records: {}, favIds: [], daily: {} };
+        const i = base.favIds.indexOf(questionId);
+        if (i >= 0) base.favIds.splice(i, 1);
+        else base.favIds.push(questionId);
+        return base;
+      });
+      try {
+        const r = await api.toggleFav(bid, questionId);
+        setProgress((prev) => (prev ? { ...prev, favIds: r.favIds } : prev));
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+          const n = enqueueOp({ kind: 'fav', bankId: bid, questionId });
+          setPendingCount(n);
+          toast('与电脑端连接中断，收藏操作已暂存', 'info');
+        } else {
+          toast((e as Error).message || '操作失败', 'error');
+          refreshProgress(bid);
+        }
+      }
+    },
+    [toast, refreshProgress]
+  );
+
+  /* ---------- boot ---------- */
+
+  const bootData = useCallback(
+    async (meRes: MeResponse) => {
+      try {
+        const [s, b] = await Promise.all([api.settings(), api.banks()]);
+        setSettings(s);
+        setBanks(b.banks);
+        let stored = '';
+        try {
+          stored = localStorage.getItem(ACTIVE_BANK_KEY) || '';
+        } catch {
+          /* ignore */
+        }
+        const pick =
+          b.banks.find((x) => x.id === stored)?.id ||
+          b.banks.find((x) => x.id === 'builtin')?.id ||
+          b.banks[0]?.id ||
+          '';
+        if (pick) await loadBank(pick);
+      } catch (e) {
+        setBootError((e as Error).message || '加载数据失败');
+      }
+      void meRes;
+    },
+    [loadBank]
+  );
+
+  const cbsRef = useRef({ refreshBanks, reloadActive, refreshProgress, refreshSettings, flushPending, bootData, loadBank });
+  cbsRef.current = { refreshBanks, reloadActive, refreshProgress, refreshSettings, flushPending, bootData, loadBank };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const pairCode = params.get('pair');
+        if (pairCode) {
+          try {
+            const r = await api.pair(pairCode);
+            setToken(r.token);
+            setPairError(null);
+          } catch (e) {
+            setPairError((e as Error).message || '配对失败');
+          }
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+        const meRes = await api.me();
+        if (cancelled) return;
+        setMe(meRes);
+        setPendingCount(queueSize());
+        if (meRes.isLocal || meRes.deviceId) {
+          await cbsRef.current.bootData(meRes);
+          if (getToken()) cbsRef.current.flushPending();
+        } else {
+          setNeedPair(true);
+        }
+      } catch (e) {
+        setBootError((e as Error).message || '无法连接电脑端服务');
+      } finally {
+        if (!cancelled) setBooted(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /* ---------- pairing / disconnect ---------- */
+
+  const pairWithCode = useCallback(async (code: string): Promise<boolean> => {
+    try {
+      const r = await api.pair(code.trim().toUpperCase());
+      setToken(r.token);
+      setPairError(null);
+      setNeedPair(false);
+      const meRes = await api.me();
+      setMe(meRes);
+      await cbsRef.current.bootData(meRes);
+      return true;
+    } catch (e) {
+      setPairError((e as Error).message || '配对失败');
+      return false;
+    }
+  }, []);
+
+  const disconnect = useCallback(() => {
+    setToken('');
+    setSseConnected(false);
+    setMe((prev) => (prev ? { ...prev, deviceId: undefined, deviceName: undefined } : prev));
+    setNeedPair(true);
+    setBanks([]);
+    setBank(null);
+    setProgress(null);
+  }, []);
+
+  /* ---------- SSE ---------- */
+
+  useEffect(() => {
+    if (!booted || !me) return;
+    if (!me.isLocal && !me.deviceId) return;
+    if (typeof EventSource === 'undefined') return;
+    const token = getToken();
+    const url = '/api/events' + (token ? `?token=${encodeURIComponent(token)}` : '');
+    let es: EventSource;
+    try {
+      es = new EventSource(url);
+    } catch {
+      return;
+    }
+    const onHello = () => {
+      setSseConnected(true);
+      cbsRef.current.flushPending();
+    };
+    const onBanks = () => {
+      cbsRef.current.refreshBanks();
+    };
+    const onProgress = (ev: MessageEvent) => {
+      try {
+        const d = JSON.parse(ev.data || '{}') as { bankId?: string | null };
+        if (d.bankId && d.bankId === activeBankIdRef.current) cbsRef.current.refreshProgress(d.bankId);
+      } catch {
+        /* ignore */
+      }
+    };
+    const onSettings = () => {
+      cbsRef.current.refreshSettings();
+    };
+    es.addEventListener('hello', onHello);
+    es.addEventListener('banks', onBanks);
+    es.addEventListener('progress', onProgress as EventListener);
+    es.addEventListener('settings', onSettings);
+    es.onerror = () => setSseConnected(false);
+    return () => {
+      es.removeEventListener('hello', onHello);
+      es.removeEventListener('banks', onBanks);
+      es.removeEventListener('progress', onProgress as EventListener);
+      es.removeEventListener('settings', onSettings);
+      es.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [booted, me?.isLocal, me?.deviceId]);
+
+  // 定时重试离线队列
+  useEffect(() => {
+    if (!pendingCount) return;
+    const t = setInterval(() => {
+      if (pendingCount > 0) cbsRef.current.flushPending();
+    }, 6000);
+    return () => clearInterval(t);
+  }, [pendingCount]);
+
+  // 401 未授权处理（移动端 token 被撤销/失效）
+  useEffect(() => {
+    const onUnauth = () => {
+      const m = meRef.current;
+      if (m && !m.isLocal) {
+        setToken('');
+        setSseConnected(false);
+        setMe({ ...m, deviceId: undefined, deviceName: undefined });
+        setNeedPair(true);
+        setBanks([]);
+        setBank(null);
+        setProgress(null);
+      }
+    };
+    window.addEventListener('quizdeck-unauthorized', onUnauth);
+    return () => window.removeEventListener('quizdeck-unauthorized', onUnauth);
+  }, []);
+
+  /* ---------- theme / font ---------- */
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'auto' && mq.matches);
+      document.documentElement.classList.toggle('dark', dark);
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-fs', String(fontScale));
+  }, [fontScale]);
+
+  const setTheme = useCallback((t: 'auto' | 'light' | 'dark') => {
+    setThemeState(t);
+    try {
+      const d = loadUi();
+      localStorage.setItem(UI_KEY, JSON.stringify({ ...d, theme: t }));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const setFontScale = useCallback((n: 0 | 1 | 2) => {
+    setFontScaleState(n);
+    try {
+      const d = loadUi();
+      localStorage.setItem(UI_KEY, JSON.stringify({ ...d, fontScale: n }));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setActiveBank = useCallback(
+    (id: string) => {
+      if (!id) return;
+      cbsRef.current.loadBank(id);
+    },
+    []
+  );
+
+  const value: AppContextValue = {
+    isLocal: !!me?.isLocal,
+    me,
+    pairError,
+    needPair,
+    pairWithCode,
+    disconnect,
+    banks,
+    activeBankId,
+    bank,
+    progress,
+    settings,
+    loadingBank,
+    view,
+    viewParam,
+    navigate,
+    setActiveBank,
+    refreshBanks,
+    reloadActive,
+    refreshProgress,
+    refreshSettings,
+    submitAnswers,
+    toggleFav,
+    theme,
+    setTheme,
+    fontScale,
+    setFontScale,
+    toasts,
+    toast,
+    dismissToast,
+    confirmState,
+    confirm,
+    closeConfirm,
+    pendingCount,
+    flushPending,
+    sseConnected,
+    booted,
+    bootError,
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}

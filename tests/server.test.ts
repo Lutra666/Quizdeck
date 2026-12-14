@@ -1,0 +1,292 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as httpRequest from 'node:http';
+import { startServer } from '../electron/server/app';
+import type { StartedServer } from '../electron/server/app';
+
+const FIX = path.resolve(__dirname, '..', 'fixtures');
+let srv: StartedServer;
+let base = '';
+let tmpDir = '';
+
+beforeAll(async () => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quizdeck-test-'));
+  srv = await startServer({ dataDir: tmpDir, rendererDir: undefined, port: 47950 });
+  base = `http://127.0.0.1:${srv.port}`;
+});
+
+afterAll(async () => {
+  await srv.close();
+  try {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
+});
+
+async function j(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+  const res = await fetch(base + url, {
+    method,
+    headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* ignore */
+  }
+  return { status: res.status, data: data as Record<string, any> };
+}
+
+function lanRequest(port: number, opts: { method?: string; path: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    // 通过本机非回环地址访问，模拟远程设备
+    const ips = Object.values(os.networkInterfaces())
+      .flat()
+      .filter((a): a is os.NetworkInterfaceInfo => !!a && a.family === 'IPv4' && !a.internal)
+      .map((a) => a.address);
+    const ip = ips[0] || '127.0.0.1';
+    const req = httpRequest.request(
+      { host: ip, port, method: opts.method || 'GET', path: opts.path, headers: opts.headers || {} },
+      (res) => {
+        let text = '';
+        res.on('data', (c) => (text += c));
+        res.on('end', () => resolve({ status: res.statusCode || 0, text }));
+      }
+    );
+    req.on('error', reject);
+    if (opts.body) req.write(opts.body);
+    req.end();
+  });
+}
+
+describe('服务端 API 集成', () => {
+  let token = '';
+  let bankId = '';
+
+  it('本机免 token，/api/me 返回 isLocal=true 且已有内置题库', async () => {
+    const me = await j('GET', '/api/me');
+    expect(me.status).toBe(200);
+    expect(me.data.isLocal).toBe(true);
+    const banks = await j('GET', '/api/banks');
+    expect(banks.data.banks.some((b: any) => b.id === 'builtin' && b.questionCount === 30)).toBe(true);
+  });
+
+  it('远程设备：无 token 401；错误配对码 401；正确配对码发 token', async () => {
+    const net = await j('GET', '/api/network');
+    expect(net.status).toBe(200);
+    expect(net.data.pairingCode).toMatch(/^[A-Z2-9]{6}$/);
+    expect(net.data.urls.length).toBeGreaterThanOrEqual(0);
+
+    const r1 = await lanRequest(srv.port, { path: '/api/banks' });
+    expect(r1.status).toBe(401);
+
+    const r2 = await lanRequest(srv.port, {
+      method: 'POST',
+      path: '/api/pair',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'WRONG1' }),
+    });
+    expect(r2.status).toBe(401);
+
+    const r3 = await lanRequest(srv.port, {
+      method: 'POST',
+      path: '/api/pair',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: net.data.pairingCode.toLowerCase(), name: '测试手机' }),
+    });
+    expect(r3.status).toBe(200);
+    const parsed = JSON.parse(r3.text);
+    token = parsed.token;
+    expect(token.length).toBeGreaterThan(20);
+
+    const r4 = await lanRequest(srv.port, { path: '/api/banks', headers: { 'X-Device-Token': token } });
+    expect(r4.status).toBe(200);
+
+    const me = await lanRequest(srv.port, { path: '/api/me', headers: { 'X-Device-Token': token } });
+    const meData = JSON.parse(me.text);
+    expect(meData.isLocal).toBe(false);
+    expect(meData.deviceName).toBe('测试手机');
+  });
+
+  it('权限：远程可读/答题，但删除题库、清空进度、改设置、设备管理、备份均 403', async () => {
+    const h = { 'X-Device-Token': token, 'Content-Type': 'application/json' };
+    for (const [method, p] of [
+      ['DELETE', '/api/banks/nonexistent'],
+      ['PUT', '/api/banks/nonexistent'],
+      ['DELETE', '/api/progress/builtin'],
+      ['PUT', '/api/settings'],
+      ['GET', '/api/devices'],
+      ['GET', '/api/network'],
+      ['GET', '/api/export/backup'],
+      ['POST', '/api/import/backup'],
+    ] as const) {
+      const r = await lanRequest(srv.port, { method, path: p, headers: h, body: method === 'GET' || method === 'DELETE' ? undefined : '{}' });
+      expect(r.status, `${method} ${p}`).toBe(403);
+    }
+    const r = await lanRequest(srv.port, { path: '/api/banks', headers: { 'X-Device-Token': token } });
+    expect(r.status).toBe(200);
+  });
+
+  it('答题判分写入 progress 与 daily；fav 切换；错题/连对推进', async () => {
+    const r = await j('POST', '/api/progress/builtin/answers', {
+      items: [
+        { questionId: '1', answer: 2 }, // 正确
+        { questionId: '2', answer: 0 }, // 错误（正确为 1）
+        { questionId: '4', answer: 1 }, // 正确
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(r.data.results).toEqual([
+      { questionId: '1', correct: true },
+      { questionId: '2', correct: false },
+      { questionId: '4', correct: true },
+    ]);
+    const p = await j('GET', '/api/progress/builtin');
+    expect(p.data.records['1']).toMatchObject({ attempts: 1, correct: 1, streak: 1, lastCorrect: true, lastAnswer: 2 });
+    expect(p.data.records['2']).toMatchObject({ attempts: 1, correct: 0, wrongCount: 1, lastCorrect: false });
+    const today = Object.keys(p.data.daily)[0];
+    expect(p.data.daily[today]).toEqual({ answered: 3, correct: 2 });
+
+    // 再答对第 2 题 → 移出错题
+    await j('POST', '/api/progress/builtin/answers', { items: [{ questionId: '2', answer: 1 }] });
+    const p2 = await j('GET', '/api/progress/builtin');
+    expect(p2.data.records['2']).toMatchObject({ attempts: 2, correct: 1, streak: 1, lastCorrect: true });
+
+    const fav = await j('POST', '/api/progress/builtin/fav', { questionId: '1' });
+    expect(fav.data.favIds).toEqual(['1']);
+    const fav2 = await j('POST', '/api/progress/builtin/fav', { questionId: '1' });
+    expect(fav2.data.favIds).toEqual([]);
+  });
+
+  it('上传 PDF/DOCX/PPTX/CSV 解析 → 新建题库 → 追加题目', async () => {
+    const buf = fs.readFileSync(path.join(FIX, 'sample.pdf'));
+    const res = await fetch(`${base}/api/parse`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'x-filename': encodeURIComponent('sample.pdf'),
+        'x-engine': 'local',
+      },
+      body: buf,
+    });
+    const parsed = (await res.json()) as any;
+    expect(res.status).toBe(200);
+    expect(parsed.questions.length).toBe(5);
+
+    const created = await j('POST', '/api/banks', { name: 'PDF 样张题库', source: 'sample.pdf', questions: parsed.questions });
+    expect(created.status).toBe(201);
+    bankId = created.data.id;
+    expect(created.data.questions.length).toBe(5);
+
+    const docx = fs.readFileSync(path.join(FIX, 'sample.docx'));
+    const res2 = await fetch(`${base}/api/parse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'x-filename': encodeURIComponent('sample.docx') },
+      body: docx,
+    });
+    const parsed2 = (await res2.json()) as any;
+    expect(parsed2.questions.length).toBe(4);
+    const appended = await j('POST', `/api/banks/${bankId}/questions`, { questions: parsed2.questions });
+    expect(appended.status).toBe(200);
+    expect(appended.data.questions.length).toBe(9);
+
+    const csv = fs.readFileSync(path.join(FIX, 'custom.csv'));
+    const res3 = await fetch(`${base}/api/parse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'x-filename': encodeURIComponent('custom.csv') },
+      body: csv,
+    });
+    const parsed3 = (await res3.json()) as any;
+    expect(parsed3.questions.map((q: any) => q.type)).toEqual(['multi', 'judge', 'fill', 'single']);
+  });
+
+  it('解析文本（粘贴）接口', async () => {
+    const r = await j('POST', '/api/parse-text', { text: '1. 1+1=?\nA. 1\nB. 2\n答案：B\n', fileName: '粘贴文本' });
+    expect(r.status).toBe(200);
+    expect(r.data.questions.length).toBe(1);
+    expect(r.data.questions[0].answer).toBe(1);
+  });
+
+  it('PUT 题库编辑 / 重命名 / 删除（本机）；内置题库不可删除', async () => {
+    const put = await j('PUT', `/api/banks/${bankId}`, { name: '重命名题库', questions: [{ type: 'single', stem: '唯一题', options: ['a', 'b'], answer: 1, explanation: '', tag: 'T' }] });
+    expect(put.status).toBe(200);
+    expect(put.data.name).toBe('重命名题库');
+    expect(put.data.questions).toHaveLength(1);
+
+    const delBuiltin = await j('DELETE', '/api/banks/builtin');
+    expect(delBuiltin.status).toBe(400);
+
+    const del = await j('DELETE', `/api/banks/${bankId}`);
+    expect(del.status).toBe(200);
+    expect((await j('GET', `/api/banks/${bankId}`)).status).toBe(404);
+    expect((await j('DELETE', `/api/banks/${bankId}`)).status).toBe(400);
+  });
+
+  it('设置：AI key 不回传；备份不含 API Key；恢复内置', async () => {
+    const put = await j('PUT', '/api/settings', { serverName: '书房主机', ai: { enabled: true, apiKey: 'sk-secret-123', model: 'gpt-4o-mini', baseUrl: 'https://example.com/v1' } });
+    expect(put.status).toBe(200);
+    expect(put.data.serverName).toBe('书房主机');
+    expect(put.data.ai.hasKey).toBe(true);
+    expect(JSON.stringify(put.data)).not.toContain('sk-secret-123');
+
+    const backup = await fetch(`${base}/api/export/backup`).then((r) => r.text());
+    expect(backup).toContain('"app":"quizdeck"');
+    expect(backup).not.toContain('sk-secret-123');
+
+    // 清空 key
+    const cleared = await j('PUT', '/api/settings', { ai: { clearKey: true } });
+    expect(cleared.data.ai.hasKey).toBe(false);
+
+    const restored = await j('POST', '/api/restore-builtin');
+    expect(restored.data.questionCount).toBe(30);
+  });
+
+  it('设备管理：列出已配对设备并可撤销（撤销后 token 失效）', async () => {
+    const devs = await j('GET', '/api/devices');
+    expect(devs.data.devices.length).toBe(1);
+    expect(devs.data.devices[0].name).toBe('测试手机');
+    expect(devs.data.devices[0].tokenHash).toBeUndefined();
+    const devId = devs.data.devices[0].id;
+    const del = await j('DELETE', `/api/devices/${devId}`);
+    expect(del.data.ok).toBe(true);
+    const r = await lanRequest(srv.port, { path: '/api/banks', headers: { 'X-Device-Token': token } });
+    expect(r.status).toBe(401);
+  });
+
+  it('SSE：连接可收到事件流（本机）', async () => {
+    const ctrl = new AbortController();
+    const res = await fetch(`${base}/api/events`, { signal: ctrl.signal });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    const first = await reader.read();
+    const txt = dec.decode(first.value);
+    expect(txt).toContain('event: hello');
+    // 触发一个事件
+    await j('POST', '/api/pairing/refresh');
+    ctrl.abort();
+  });
+
+  it('备份恢复：导入后题库被替换', async () => {
+    const backup = {
+      app: 'quizdeck',
+      version: 1,
+      exportedAt: Date.now(),
+      banks: [
+        { id: 'builtin', name: '内置', builtin: true, createdAt: 1, updatedAt: 1, questions: [{ id: 'x1', type: 'judge', stem: '恢复测试', options: ['正确', '错误'], answer: 0, explanation: '', tag: 'T' }] },
+      ],
+      progress: {},
+    };
+    const r = await j('POST', '/api/import/backup', backup);
+    expect(r.status).toBe(200);
+    const banks = await j('GET', '/api/banks');
+    expect(banks.data.banks.find((b: any) => b.id === 'builtin').questionCount).toBe(1);
+    const bad = await j('POST', '/api/import/backup', { app: 'other' });
+    expect(bad.status).toBe(400);
+  });
+});

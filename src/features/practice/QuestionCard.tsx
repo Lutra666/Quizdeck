@@ -1,0 +1,295 @@
+import React, { useState } from 'react';
+import { Check, X, RotateCcw, Star, Lightbulb, Send } from 'lucide-react';
+import type { Question, QuestionRecord } from '@shared/types';
+import { LETTERS, TYPE_LABEL, MASTERY_LABEL } from '@shared/constants';
+import { masteryOf } from '@shared/mastery';
+import { RichText } from '@/lib/rich';
+import { cx } from '@/components/ui';
+
+export interface AnsweredState {
+  chosen: unknown;
+  correct: boolean;
+}
+
+export function answerDisplay(q: Question, ans: unknown): string {
+  if (ans === null || ans === undefined || ans === '') return '未作答';
+  if (q.type === 'single' || q.type === 'judge') {
+    const i = Number(ans);
+    return `${LETTERS[i] ?? '?'}. ${q.options[i] ?? ''}`;
+  }
+  if (q.type === 'multi') {
+    const arr = Array.isArray(ans) ? (ans as number[]).slice().sort((a, b) => a - b) : [];
+    if (!arr.length) return '未作答';
+    return arr.map((i) => `${LETTERS[i]}. ${q.options[i] ?? ''}`).join('；');
+  }
+  return String(ans);
+}
+
+export function correctDisplay(q: Question): string {
+  if (q.answer === null || q.answer === undefined) return '暂无答案';
+  if (q.type === 'fill') return (q.answer as string[]).join(' / ');
+  if (q.type === 'multi') {
+    return (q.answer as number[]).map((i) => `${LETTERS[i]}. ${q.options[i] ?? ''}`).join('；');
+  }
+  const i = Number(q.answer);
+  return `${LETTERS[i] ?? '?'}. ${q.options[i] ?? ''}`;
+}
+
+const MASTERY_DOT: Record<string, string> = {
+  new: 'bg-linestrong',
+  weak: 'bg-bad',
+  learning: 'bg-warn',
+  mastered: 'bg-ok',
+};
+
+export interface QuestionCardProps {
+  q: Question;
+  index: number;
+  total: number;
+  answered: boolean;
+  chosen: unknown;
+  correct: boolean;
+  fav: boolean;
+  record?: QuestionRecord;
+  isExam: boolean;
+  examAnswer: unknown;
+  onExamChange: (ans: unknown) => void;
+  onSubmit: (answer: unknown) => void;
+  onRedo: () => void;
+  onToggleFav: () => void;
+  onSelfEval?: () => void;
+}
+
+export function QuestionCard({
+  q,
+  index,
+  total,
+  answered,
+  chosen,
+  correct,
+  fav,
+  record,
+  isExam,
+  examAnswer,
+  onExamChange,
+  onSubmit,
+  onRedo,
+  onToggleFav,
+  onSelfEval,
+}: QuestionCardProps) {
+  const [multiSel, setMultiSel] = useState<number[]>([]);
+  const [fillText, setFillText] = useState('');
+  const mastery = masteryOf(record);
+
+  const examMulti: number[] = isExam && Array.isArray(examAnswer) ? (examAnswer as number[]) : [];
+  const examFill: string = isExam && typeof examAnswer === 'string' ? examAnswer : '';
+  const multiChecked = isExam ? examMulti : multiSel;
+  const fillValue = isExam ? examFill : fillText;
+
+  const optionState = (i: number): 'idle' | 'selected' | 'correct' | 'wrong' | 'dim' => {
+    if (isExam) {
+      const picked = q.type === 'multi' ? examMulti.includes(i) : examAnswer === i;
+      return picked ? 'selected' : 'idle';
+    }
+    if (!answered) {
+      if (q.type === 'multi') return multiSel.includes(i) ? 'selected' : 'idle';
+      return 'idle';
+    }
+    const correctOpt =
+      q.type === 'multi' ? Array.isArray(q.answer) && (q.answer as number[]).includes(i) : q.answer === i;
+    const picked =
+      q.type === 'multi'
+        ? Array.isArray(chosen) && (chosen as number[]).includes(i)
+        : chosen === i;
+    if (correctOpt) return 'correct';
+    if (picked) return 'wrong';
+    return 'dim';
+  };
+
+  const handleOptionClick = (i: number) => {
+    if (isExam) {
+      if (q.type === 'multi') {
+        const next = examMulti.includes(i) ? examMulti.filter((x) => x !== i) : [...examMulti, i].sort((a, b) => a - b);
+        onExamChange(next);
+      } else {
+        onExamChange(i);
+      }
+      return;
+    }
+    if (answered) return;
+    if (q.type === 'single' || q.type === 'judge') {
+      onSubmit(i);
+    } else if (q.type === 'multi') {
+      setMultiSel((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i].sort((a, b) => a - b)));
+    }
+  };
+
+  const submitMulti = () => {
+    if (!multiSel.length) return;
+    onSubmit([...multiSel].sort((a, b) => a - b));
+  };
+  const submitFill = () => {
+    if (!fillText.trim()) return;
+    onSubmit(fillText.trim());
+  };
+
+  return (
+    <div className="card p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-muted flex-wrap">
+          <span className="font-semibold text-ink text-sm">
+            第 {index + 1} <span className="text-muted font-normal">/ {total} 题</span>
+          </span>
+          <span className="chip bg-primarysoft text-primaryink">{TYPE_LABEL[q.type]}</span>
+          <span className="chip bg-surface2 border border-line text-muted max-w-[9rem] truncate">{q.tag}</span>
+          {!isExam && (
+            <span className="inline-flex items-center gap-1 text-[11px]">
+              <span className={cx('w-1.5 h-1.5 rounded-full', MASTERY_DOT[mastery])} />
+              {MASTERY_LABEL[mastery]}
+            </span>
+          )}
+        </div>
+        {!isExam && (
+          <button
+            className={cx('btn btn-sm shrink-0', fav && '!text-amber-600 !border-amber-400/70 !bg-amber-50 dark:!bg-amber-400/10 dark:!text-amber-300')}
+            onClick={onToggleFav}
+            title="收藏本题"
+          >
+            <Star className="w-3.5 h-3.5" fill={fav ? 'currentColor' : 'none'} />
+            {fav ? '已收藏' : '收藏'}
+          </button>
+        )}
+      </div>
+
+      <div className="text-[1.05rem] sm:text-lg font-semibold leading-relaxed mb-4">
+        <RichText text={q.stem} />
+      </div>
+
+      {q.type === 'fill' ? (
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <input
+              className="input font-mono"
+              placeholder="输入你的答案，回车提交"
+              value={fillValue}
+              disabled={!isExam && answered}
+              onChange={(e) => {
+                if (isExam) onExamChange(e.target.value);
+                else setFillText(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !isExam && !answered) {
+                  e.preventDefault();
+                  submitFill();
+                }
+              }}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+            />
+            {!isExam && !answered && (
+              <button className="btn btn-primary shrink-0" onClick={submitFill} disabled={!fillText.trim()}>
+                <Send className="w-4 h-4" /> 提交
+              </button>
+            )}
+          </div>
+          {!isExam && answered && !correct && (
+            <div className="text-sm text-muted">
+              参考答案：<span className="font-mono text-ink">{(q.answer as string[] | null)?.join(' / ') ?? '-'}</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {q.options.map((opt, i) => {
+            const st = optionState(i);
+            return (
+              <button
+                key={i}
+                type="button"
+                className={cx(
+                  'opt w-full text-left flex items-start gap-3 rounded-xl border-[1.5px] px-3.5 py-3 text-[0.95rem] leading-relaxed transition-colors cursor-pointer bg-surface',
+                  st === 'idle' && 'border-line hover:border-primary hover:bg-primarysoft',
+                  st === 'selected' && 'border-primary bg-primarysoft',
+                  st === 'correct' && 'border-ok bg-oksoft text-okink font-medium',
+                  st === 'wrong' && 'border-bad bg-badsoft text-badink',
+                  st === 'dim' && 'border-line opacity-55 cursor-default',
+                  !isExam && answered && 'cursor-default'
+                )}
+                onClick={() => handleOptionClick(i)}
+                disabled={!isExam && answered}
+              >
+                <span
+                  className={cx(
+                    'w-6 h-6 mt-0.5 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 border',
+                    st === 'correct' && 'bg-ok text-white border-ok',
+                    st === 'wrong' && 'bg-bad text-white border-bad',
+                    st === 'selected' && 'bg-primary text-white border-primary',
+                    (st === 'idle' || st === 'dim') && 'bg-surface2 border-line text-muted'
+                  )}
+                >
+                  {st === 'correct' ? <Check className="w-3.5 h-3.5" /> : st === 'wrong' ? <X className="w-3.5 h-3.5" /> : LETTERS[i]}
+                </span>
+                <span className="flex-1 min-w-0 break-words">
+                  <RichText text={opt} inline />
+                </span>
+                {q.type === 'multi' && !isExam && !answered && (st === 'selected' ? <Check className="w-4 h-4 text-primary mt-1" /> : null)}
+              </button>
+            );
+          })}
+          {q.type === 'multi' && !isExam && !answered && (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-xs text-muted">多选题：选出全部正确选项后提交（全对才算对）</span>
+              <button className="btn btn-primary shrink-0" onClick={submitMulti} disabled={!multiSel.length}>
+                <Send className="w-4 h-4" /> 提交答案
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!isExam && answered && (
+        <>
+          <div
+            className={cx(
+              'mt-4 rounded-xl border px-4 py-3 text-sm',
+              correct ? 'border-ok/40 bg-oksoft text-okink' : 'border-bad/40 bg-badsoft text-badink'
+            )}
+          >
+            <div className="flex items-center gap-1.5 font-semibold">
+              {correct ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
+              {correct ? '回答正确' : '回答有误'}
+            </div>
+            {!correct && (
+              <div className="mt-1.5 leading-relaxed">
+                你的答案：{answerDisplay(q, chosen)}
+                <br />
+                正确答案：{correctDisplay(q)}
+              </div>
+            )}
+            {!correct && q.type === 'fill' && onSelfEval && (
+              <button className="btn btn-sm mt-2.5" onClick={onSelfEval}>
+                我答对了，按自评改判正确
+              </button>
+            )}
+          </div>
+          <div className="mt-3 rounded-xl bg-surface2 border border-line px-4 py-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted mb-1">
+              <Lightbulb className="w-3.5 h-3.5" /> 解析
+            </div>
+            {q.explanation ? (
+              <RichText text={q.explanation} className="text-sm leading-relaxed" />
+            ) : (
+              <div className="text-sm text-muted">暂无解析</div>
+            )}
+          </div>
+          <div className="mt-3 flex justify-end">
+            <button className="btn btn-sm btn-ghost text-muted" onClick={onRedo}>
+              <RotateCcw className="w-3.5 h-3.5" /> 重做本题
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
