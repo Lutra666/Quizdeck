@@ -22,6 +22,7 @@
   "build": {
     "appId": "com.quizdeck.app",
     "productName": "QuizDeck",
+    "artifactName": "QuizDeck-Setup-${version}.${ext}",
     "publish": [
       {
         "provider": "github",

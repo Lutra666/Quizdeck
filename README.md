@@ -109,7 +109,7 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
 - 发现新版本后台下载 → 完成后弹窗「立即重启安装 / 稍后」；托盘右键菜单提供「检查更新 / 重启并安装 vX」；选择「稍后」会在退出程序时自动安装
-- 发布新版本时需把 `latest.yml`、`QuizDeck Setup x.y.z.exe`、`QuizDeck Setup x.y.z.exe.blockmap` 一并上传到 GitHub Release；安装包未做商业签名，更新时 Windows 可能弹出 SmartScreen 提示
+- 发布新版本时需把 `latest.yml`、`QuizDeck-Setup-x.y.z.exe`、`QuizDeck-Setup-x.y.z.exe.blockmap` 一并上传到 GitHub Release（文件名必须与 `latest.yml` 中的 `path` 一致，`artifactName` 已固定为 `QuizDeck-Setup-${version}.${ext}`）；安装包未做商业签名，更新时 Windows 可能弹出 SmartScreen 提示
 
 ## 架构
 
@@ -183,7 +183,7 @@ npm start              # 启动 Electron 桌面应用
 构建 Windows 安装包（NSIS）：
 
 ```bash
-npm run package        # 产物在 release/QuizDeck Setup x.y.z.exe 与 release/win-unpacked/
+npm run package        # 产物在 release/QuizDeck-Setup-x.y.z.exe、latest.yml 与 release/win-unpacked/
 ```
 
 构建 Android APK：
