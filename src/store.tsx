@@ -6,6 +6,8 @@ import { api, ApiError, getToken, setToken } from './api';
 import { enqueueOp, flushOps, queueSize } from './lib/offline';
 import type { PendingOp } from './lib/offline';
 import { getPalette, migrateUiPrefs, normalizePaletteId, resolveMode } from './lib/themes';
+import { saveHost } from './lib/hosts';
+import type { SavedHost } from './lib/hosts';
 import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
@@ -33,6 +35,7 @@ interface AppContextValue {
   pairError: string | null;
   needPair: boolean;
   pairWithCode: (code: string) => Promise<boolean>;
+  connectSavedHost: (host: SavedHost) => Promise<boolean>;
   disconnect: () => void;
 
   banks: BankMeta[];
@@ -418,6 +421,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const params = new URLSearchParams(window.location.search);
         const pairCode = params.get('pair');
+        const tokenParam = params.get('token');
         if (pairCode) {
           try {
             const r = await api.pair(pairCode);
@@ -427,15 +431,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setPairError((e as Error).message || '配对失败');
           }
           window.history.replaceState({}, '', window.location.pathname);
+        } else if (tokenParam) {
+          // 电脑端复制的「直达链接」：?token=<设备凭据>，免扫码直连
+          setToken(tokenParam.trim());
+          setPairError(null);
+          window.history.replaceState({}, '', window.location.pathname);
         }
         const meRes = await api.me();
         if (cancelled) return;
         setMe(meRes);
         setPendingCount(queueSize());
         if (meRes.isLocal || meRes.deviceId) {
+          if (!meRes.isLocal && getToken()) {
+            saveHost({ url: window.location.origin, name: meRes.serverName, token: getToken(), lastConnectedAt: Date.now() });
+          }
           await cbsRef.current.bootData(meRes);
           if (getToken()) cbsRef.current.flushPending();
         } else {
+          if (tokenParam) {
+            setToken('');
+            setPairError('该设备的直达链接已失效（可能已在电脑端被移除），请重新扫码或输入配对码');
+          }
           setNeedPair(true);
         }
       } catch (e) {
@@ -459,10 +475,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNeedPair(false);
       const meRes = await api.me();
       setMe(meRes);
+      if (!meRes.isLocal) {
+        // 记住已配对的电脑，下次无需扫码即可一键连接
+        saveHost({ url: window.location.origin, name: meRes.serverName, token: r.token, lastConnectedAt: Date.now() });
+      }
       await cbsRef.current.bootData(meRes);
       return true;
     } catch (e) {
       setPairError((e as Error).message || '配对失败');
+      return false;
+    }
+  }, []);
+
+  /** 已保存设备一键连接（用于打开连接中心里当前源已保存过的主机） */
+  const connectSavedHost = useCallback(async (host: SavedHost): Promise<boolean> => {
+    try {
+      setToken(host.token);
+      const meRes = await api.me();
+      if (!meRes.isLocal && !meRes.deviceId) {
+        setToken('');
+        setPairError('保存的连接已失效（电脑端可能已移除该设备），请在下方重新输入配对码或扫码');
+        return false;
+      }
+      setMe(meRes);
+      setPairError(null);
+      setNeedPair(false);
+      saveHost({ url: window.location.origin, name: meRes.serverName || host.name, token: host.token, lastConnectedAt: Date.now() });
+      await cbsRef.current.bootData(meRes);
+      cbsRef.current.flushPending();
+      return true;
+    } catch (e) {
+      setPairError((e as Error).message || '连接失败，请确认电脑端已开机并在同一局域网');
       return false;
     }
   }, []);
@@ -623,6 +666,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pairError,
     needPair,
     pairWithCode,
+    connectSavedHost,
     disconnect,
     banks,
     activeBankId,
