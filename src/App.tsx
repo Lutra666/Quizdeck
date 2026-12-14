@@ -276,8 +276,9 @@ function Shell() {
   const app = useApp();
   if (!app.booted) return <BootSplash />;
   if (app.bootError) return <BootError msg={app.bootError} />;
+  if (app.needPair) return <PairScreen />;
   if (!app.me) return <BootSplash />;
-  if (app.needPair || (!app.me.isLocal && !app.me.deviceId)) return <PairScreen />;
+  if (!app.me.isLocal && !app.me.deviceId) return <PairScreen />;
   return <MainLayout />;
 }
 

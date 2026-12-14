@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   loadHosts,
+  normalizeHostInput,
   normalizeOrigin,
   parseDirectLink,
   probeHost,
@@ -25,6 +26,16 @@ describe('hosts 存储库', () => {
   it('normalizeOrigin 只保留源，非法地址返回空串', () => {
     expect(normalizeOrigin('http://192.168.1.8:47800/foo?x=1')).toBe('http://192.168.1.8:47800');
     expect(normalizeOrigin('not a url')).toBe('');
+  });
+
+  it('normalizeHostInput 补全协议并规范化电脑地址', () => {
+    expect(normalizeHostInput('192.168.1.5:47800')).toBe('http://192.168.1.5:47800');
+    expect(normalizeHostInput('  http://192.168.1.5:47800/  ')).toBe('http://192.168.1.5:47800');
+    expect(normalizeHostInput('192.168.1.5:47800/?token=abc')).toBe('http://192.168.1.5:47800');
+    expect(normalizeHostInput('https://pc.local:47800')).toBe('https://pc.local:47800');
+    expect(normalizeHostInput('')).toBe('');
+    expect(normalizeHostInput('   ')).toBe('');
+    expect(normalizeHostInput('http://')).toBe('');
   });
 
   it('parseDirectLink 解析含 token 的直达链接', () => {

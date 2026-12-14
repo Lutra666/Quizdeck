@@ -15,6 +15,18 @@ export function normalizeOrigin(url: string): string {
   }
 }
 
+/** 规范化用户输入的电脑地址：192.168.1.5:47800 → http://192.168.1.5:47800；无法识别返回空串 */
+export function normalizeHostInput(text: string): string {
+  let t = String(text || '').trim();
+  if (!t) return '';
+  if (!/^https?:\/\//i.test(t)) t = `http://${t}`;
+  try {
+    return new URL(t).origin;
+  } catch {
+    return '';
+  }
+}
+
 /** 解析电脑端复制的直达链接：http://IP:port/?token=xxx → { url, token } */
 export function parseDirectLink(text: string): { url: string; token: string } | null {
   try {

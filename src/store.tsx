@@ -2,12 +2,13 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import type { Bank, BankMeta, BankProgress, MeResponse, PublicSettings } from '@shared/types';
 import { gradeAnswer } from '@shared/grade';
 import { applyAnswer, localDateKey, totalAttempts } from '@shared/mastery';
-import { api, ApiError, getToken, setToken } from './api';
+import { api, ApiError, apiUrl, getApiBase, getToken, setApiBase, setToken } from './api';
 import { enqueueOp, flushOps, queueSize } from './lib/offline';
 import type { PendingOp } from './lib/offline';
 import { getPalette, migrateUiPrefs, normalizePaletteId, resolveMode } from './lib/themes';
-import { saveHost } from './lib/hosts';
+import { normalizeHostInput, saveHost } from './lib/hosts';
 import type { SavedHost } from './lib/hosts';
+import { isNativeApp } from './lib/platform';
 import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
@@ -35,6 +36,7 @@ interface AppContextValue {
   pairError: string | null;
   needPair: boolean;
   pairWithCode: (code: string) => Promise<boolean>;
+  pairWithHost: (address: string, code: string) => Promise<boolean>;
   connectSavedHost: (host: SavedHost) => Promise<boolean>;
   disconnect: () => void;
 
@@ -419,7 +421,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const params = new URLSearchParams(window.location.search);
+        const native = isNativeApp();
+        // 浏览器 / 桌面端：支持扫码链接 ?pair= 与直达链接 ?token=（APK 内置前端不读取地址栏参数）
+        const params = new URLSearchParams(native ? '' : window.location.search);
         const pairCode = params.get('pair');
         const tokenParam = params.get('token');
         if (pairCode) {
@@ -437,18 +441,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setPairError(null);
           window.history.replaceState({}, '', window.location.pathname);
         }
+        if (native && !getApiBase()) {
+          // APK 首次启动或尚未选择电脑：直接进入移动端连接中心
+          setNeedPair(true);
+          return;
+        }
         const meRes = await api.me();
         if (cancelled) return;
         setMe(meRes);
         setPendingCount(queueSize());
+        const hostUrl = native ? getApiBase() : window.location.origin;
         if (meRes.isLocal || meRes.deviceId) {
           if (!meRes.isLocal && getToken()) {
-            saveHost({ url: window.location.origin, name: meRes.serverName, token: getToken(), lastConnectedAt: Date.now() });
+            saveHost({ url: hostUrl, name: meRes.serverName, token: getToken(), lastConnectedAt: Date.now() });
           }
           await cbsRef.current.bootData(meRes);
           if (getToken()) cbsRef.current.flushPending();
         } else {
-          if (tokenParam) {
+          if (native) {
+            // 已记住的连接失效（电脑端移除了该设备）：回到连接中心重新选择/配对
+            setApiBase('');
+            setToken('');
+            setPairError('已保存的连接已失效（电脑端可能已移除该设备），请选择其他电脑或重新配对');
+          } else if (tokenParam) {
             setToken('');
             setPairError('该设备的直达链接已失效（可能已在电脑端被移除），请重新扫码或输入配对码');
           }
@@ -487,24 +502,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  /** APK 内置前端配对：先指定电脑地址，再用 6 位配对码换取设备凭据并记住该主机 */
+  const pairWithHost = useCallback(async (address: string, code: string): Promise<boolean> => {
+    const origin = normalizeHostInput(address);
+    if (!origin) {
+      setPairError('请输入正确的电脑地址，例如 192.168.1.5:47800（见电脑端「设置 → 局域网连接」）');
+      return false;
+    }
+    const prevBase = getApiBase();
+    const prevToken = getToken();
+    setApiBase(origin);
+    setToken('');
+    try {
+      const r = await api.pair(code.trim().toUpperCase());
+      setToken(r.token);
+      setPairError(null);
+      setNeedPair(false);
+      const meRes = await api.me();
+      setMe(meRes);
+      saveHost({ url: origin, name: meRes.serverName, token: r.token, lastConnectedAt: Date.now() });
+      await cbsRef.current.bootData(meRes);
+      return true;
+    } catch (e) {
+      setApiBase(prevBase);
+      setToken(prevToken);
+      setPairError((e as Error).message || '配对失败，请确认电脑地址与配对码是否正确');
+      return false;
+    }
+  }, []);
+
   /** 已保存设备一键连接（用于打开连接中心里当前源已保存过的主机） */
   const connectSavedHost = useCallback(async (host: SavedHost): Promise<boolean> => {
+    const native = isNativeApp();
+    const prevBase = getApiBase();
+    const prevToken = getToken();
+    if (native) setApiBase(host.url);
+    setToken(host.token);
     try {
-      setToken(host.token);
       const meRes = await api.me();
       if (!meRes.isLocal && !meRes.deviceId) {
-        setToken('');
+        if (native) setApiBase(prevBase);
+        setToken(prevToken);
         setPairError('保存的连接已失效（电脑端可能已移除该设备），请在下方重新输入配对码或扫码');
         return false;
       }
       setMe(meRes);
       setPairError(null);
       setNeedPair(false);
-      saveHost({ url: window.location.origin, name: meRes.serverName || host.name, token: host.token, lastConnectedAt: Date.now() });
+      saveHost({
+        url: native ? host.url : window.location.origin,
+        name: meRes.serverName || host.name,
+        token: host.token,
+        lastConnectedAt: Date.now(),
+      });
       await cbsRef.current.bootData(meRes);
       cbsRef.current.flushPending();
       return true;
     } catch (e) {
+      if (native) setApiBase(prevBase);
+      setToken(prevToken);
       setPairError((e as Error).message || '连接失败，请确认电脑端已开机并在同一局域网');
       return false;
     }
@@ -512,6 +568,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const disconnect = useCallback(() => {
     setToken('');
+    if (isNativeApp()) setApiBase('');
     setSseConnected(false);
     setMe((prev) => (prev ? { ...prev, deviceId: undefined, deviceName: undefined } : prev));
     setBootError('');
@@ -529,7 +586,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!me.isLocal && !me.deviceId) return;
     if (typeof EventSource === 'undefined') return;
     const token = getToken();
-    const url = '/api/events' + (token ? `?token=${encodeURIComponent(token)}` : '');
+    const url = apiUrl('/api/events') + (token ? `?token=${encodeURIComponent(token)}` : '');
     let es: EventSource;
     try {
       es = new EventSource(url);
@@ -668,6 +725,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pairError,
     needPair,
     pairWithCode,
+    pairWithHost,
     connectSavedHost,
     disconnect,
     banks,

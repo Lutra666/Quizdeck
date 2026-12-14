@@ -12,15 +12,30 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useApp } from '@/store';
-import { loadHosts, parseDirectLink, probeHost, removeHost, saveHost } from '@/lib/hosts';
+import { loadHosts, normalizeHostInput, parseDirectLink, probeHost, removeHost, saveHost } from '@/lib/hosts';
 import type { HostStatus, SavedHost } from '@/lib/hosts';
+import { isNativeApp } from '@/lib/platform';
 import { formatRelative } from '@/lib/format';
 import { Spinner, cx } from '@/components/ui';
 
-/** 移动端连接中心：保存已配对的主机 → 显示在线状态 → 一键连接（无需再次扫码） */
+const LAST_HOST_KEY = 'quizdeck_last_host_v1';
+
+function loadLastHost(): string {
+  try {
+    return localStorage.getItem(LAST_HOST_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** 移动端连接中心：保存已配对的主机 → 显示在线状态 → 一键连接（无需再次扫码）
+ *  - 浏览器访问：连接中心由当前电脑主机托管，其他主机通过直达链接页面跳转
+ *  - APK 内置前端（isNativeApp）：前端在本地，所有主机都通过 API 直连，首次需填写电脑地址 + 配对码或粘贴直达链接 */
 export function PairScreen() {
-  const { pairWithCode, pairError, me, connectSavedHost, toast } = useApp();
+  const { pairWithCode, pairWithHost, pairError, me, connectSavedHost, toast } = useApp();
+  const isNative = isNativeApp();
   const [code, setCode] = useState('');
+  const [address, setAddress] = useState(() => loadLastHost());
   const [busy, setBusy] = useState(false);
   const [hosts, setHosts] = useState<SavedHost[]>(() => loadHosts());
   const [status, setStatus] = useState<Record<string, HostStatus>>({});
@@ -30,7 +45,7 @@ export function PairScreen() {
   const [linkInput, setLinkInput] = useState('');
   const [addingLink, setAddingLink] = useState(false);
 
-  const currentOrigin = window.location.origin;
+  const currentOrigin = isNative ? '' : window.location.origin;
 
   const checkAll = useCallback(async (list: SavedHost[]) => {
     if (!list.length) {
@@ -72,10 +87,21 @@ export function PairScreen() {
   const submitCode = async () => {
     const c = code.trim().toUpperCase();
     if (c.length < 6 || busy) return;
+    if (isNative && !normalizeHostInput(address)) {
+      toast('请先填写正确的电脑地址，例如 192.168.1.5:47800（见电脑端「设置 → 局域网连接」）', 'error');
+      return;
+    }
     setBusy(true);
-    const ok = await pairWithCode(c);
+    const ok = isNative ? await pairWithHost(address, c) : await pairWithCode(c);
     setBusy(false);
     if (ok) {
+      if (isNative) {
+        try {
+          localStorage.setItem(LAST_HOST_KEY, normalizeHostInput(address));
+        } catch {
+          /* ignore */
+        }
+      }
       const list = loadHosts();
       setHosts(list);
       void checkAll(list);
@@ -83,7 +109,7 @@ export function PairScreen() {
   };
 
   const handleConnect = async (h: SavedHost) => {
-    if (h.url === currentOrigin) {
+    if (isNative || h.url === currentOrigin) {
       setConnectingUrl(h.url);
       await connectSavedHost(h);
       setConnectingUrl('');
@@ -157,14 +183,14 @@ export function PairScreen() {
           </div>
           {hosts.length === 0 ? (
             <div className="text-[11px] text-muted leading-relaxed rounded-lg bg-surface2 border border-line px-3 py-2.5">
-              还没有保存的设备。首次使用请在下方输入电脑端显示的 6 位配对码完成配对；配对成功后会自动记住这台电脑，
-              下次打开本页直接点「一键连接」即可，无需再扫码。
+              还没有保存的设备。首次使用请在下方{isNative ? '填写电脑地址与 6 位配对码' : '输入电脑端显示的 6 位配对码'}完成配对；配对成功后会自动记住这台电脑，
+              下次打开直接点「一键连接」即可，无需再扫码。
             </div>
           ) : (
             <div className="space-y-2">
               {hosts.map((h) => {
                 const st: HostStatus = status[h.url] || 'checking';
-                const isCurrent = h.url === currentOrigin;
+                const isCurrent = !!currentOrigin && h.url === currentOrigin;
                 const displayName = names[h.url] || h.name || h.url;
                 return (
                   <div key={h.url} className="rounded-xl border border-line px-3 py-2.5">
@@ -222,10 +248,28 @@ export function PairScreen() {
         {/* 首次/重新配对 */}
         <div className="card p-4 space-y-3 mb-3.5">
           <div className="text-xs font-semibold text-muted flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-primary" /> 添加设备：输入电脑端显示的 6 位配对码
+            <KeyRound className="w-3.5 h-3.5 text-primary" />{' '}
+            {isNative ? '添加设备：输入电脑地址与 6 位配对码' : '添加设备：输入电脑端显示的 6 位配对码'}
           </div>
+          {isNative && (
+            <div>
+              <div className="text-[11px] text-muted mb-1">电脑地址（见电脑端「设置 → 局域网连接 → 局域网访问地址」）</div>
+              <input
+                className="input !py-2.5 font-mono text-sm"
+                name="host-address"
+                placeholder="例如 192.168.1.5:47800"
+                value={address}
+                inputMode="url"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </div>
+          )}
           <input
             className="input text-center font-mono text-2xl font-bold tracking-[0.45em] uppercase !py-3 pl-[0.45em]"
+            name="pair-code"
             value={code}
             maxLength={6}
             autoCapitalize="characters"
@@ -246,7 +290,7 @@ export function PairScreen() {
           <button
             className={cx('btn btn-primary w-full', busy && 'opacity-80')}
             onClick={() => void submitCode()}
-            disabled={code.length < 6 || busy}
+            disabled={code.length < 6 || busy || (isNative && !address.trim())}
           >
             {busy ? <Spinner className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
             {busy ? '正在连接…' : '配对并连接'}
@@ -261,6 +305,7 @@ export function PairScreen() {
           <div className="flex gap-2">
             <input
               className="input !py-2 text-[11px] font-mono"
+              name="direct-link"
               placeholder="粘贴电脑端复制的直达链接 http://…/?token=…"
               value={linkInput}
               onChange={(e) => setLinkInput(e.target.value)}
@@ -281,11 +326,22 @@ export function PairScreen() {
           <div className="font-semibold text-ink flex items-center gap-1.5">
             <Wifi className="w-3.5 h-3.5 text-primary" /> 如何连接（首次配对一次即可）
           </div>
-          <div>1. 在电脑上打开 QuizDeck 刷题舱（保持运行）。</div>
-          <div>2. 电脑端进入「设置 → 局域网连接」，用手机相机 / 微信扫描二维码；或输入 6 位配对码。</div>
-          <div>3. 手机与电脑需连接同一个 Wi-Fi / 路由器。</div>
-          <div>4. 配对成功后本机会记住这台电脑：下次直接点「一键连接」；还可用浏览器菜单「添加到主屏幕」，以后点桌面图标自动连接，无需再扫码。</div>
-          {me?.serverName && <div className="pt-1 text-ink">当前页面主机：{me.serverName}</div>}
+          {isNative ? (
+            <>
+              <div>1. 在电脑上打开 QuizDeck 刷题舱（保持运行）。</div>
+              <div>2. 电脑端进入「设置 → 局域网连接」，查看「局域网访问地址」（例如 192.168.1.5:47800）与 6 位配对码，在上方填写。</div>
+              <div>3. 手机与电脑需连接同一个 Wi-Fi / 路由器。</div>
+              <div>4. 配对成功后本机会记住这台电脑：以后打开 App 直接点「一键连接」；也可在电脑端复制「直达链接」发到手机粘贴添加。</div>
+            </>
+          ) : (
+            <>
+              <div>1. 在电脑上打开 QuizDeck 刷题舱（保持运行）。</div>
+              <div>2. 电脑端进入「设置 → 局域网连接」，用手机相机 / 微信扫描二维码；或输入 6 位配对码。</div>
+              <div>3. 手机与电脑需连接同一个 Wi-Fi / 路由器。</div>
+              <div>4. 配对成功后本机会记住这台电脑：下次直接点「一键连接」；还可用浏览器菜单「添加到主屏幕」，以后点桌面图标自动连接，无需再扫码。</div>
+            </>
+          )}
+          {!isNative && me?.serverName && <div className="pt-1 text-ink">当前页面主机：{me.serverName}</div>}
         </div>
       </div>
     </div>

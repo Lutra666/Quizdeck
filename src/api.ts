@@ -22,6 +22,7 @@ export class ApiError extends Error {
 }
 
 const TOKEN_KEY = 'quizdeck_token_v1';
+const API_BASE_KEY = 'quizdeck_api_base_v1';
 
 export function getToken(): string {
   try {
@@ -38,6 +39,38 @@ export function setToken(token: string): void {
   } catch {
     /* ignore */
   }
+}
+
+/** 当前连接的电脑主机源（如 http://192.168.1.5:47800）；浏览器同源访问时为空串 */
+export function getApiBase(): string {
+  try {
+    return localStorage.getItem(API_BASE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setApiBase(base: string): void {
+  let norm = String(base || '').trim().replace(/\/+$/, '');
+  if (norm) {
+    try {
+      norm = new URL(norm).origin;
+    } catch {
+      /* 保留原值 */
+    }
+  }
+  try {
+    if (norm) localStorage.setItem(API_BASE_KEY, norm);
+    else localStorage.removeItem(API_BASE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 拼出 API 地址：浏览器端走同源相对路径；APK 内置前端指向所选电脑主机 */
+export function apiUrl(path: string): string {
+  const base = getApiBase();
+  return base ? `${base}${path}` : path;
 }
 
 function handleUnauthorized(path: string) {
@@ -60,7 +93,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: payload });
+    res = await fetch(apiUrl(path), { method, headers, body: payload });
   } catch {
     throw new ApiError(0, '网络连接失败，请检查与电脑端的连接');
   }
@@ -91,7 +124,7 @@ async function uploadParse(file: File, engine: 'local' | 'ai'): Promise<ParseRes
   if (token) headers['X-Device-Token'] = token;
   let res: Response;
   try {
-    res = await fetch('/api/parse', { method: 'POST', headers, body: file });
+    res = await fetch(apiUrl('/api/parse'), { method: 'POST', headers, body: file });
   } catch {
     throw new ApiError(0, '网络连接失败，无法上传文件');
   }
