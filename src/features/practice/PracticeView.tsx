@@ -454,6 +454,33 @@ export function PracticeView() {
     else toast('已经是最后一题', 'info');
   };
 
+  /* ---------- 移动端左右滑动切题 ---------- */
+  const touchRef = useRef<{ x: number; y: number } | null>(null);
+  const onCardTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (e.touches.length !== 1 || (target && target.closest && target.closest('input, textarea, select'))) {
+      touchRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchRef.current = { x: t.clientX, y: t.clientY };
+  };
+  const onCardTouchEnd = (e: React.TouchEvent) => {
+    const start = touchRef.current;
+    touchRef.current = null;
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    if (dx < 0) {
+      // 左滑切下一题（最后一题不自动交卷/完成，避免误触）
+      if (index < order.length - 1) goNext();
+    } else if (index > 0) {
+      goPrev();
+    }
+  };
+
   /* ---------- 键盘快捷键 ---------- */
 
   useEffect(() => {
@@ -595,7 +622,7 @@ export function PracticeView() {
   return (
     <div className="space-y-3.5">
       {/* 模式切换：下划线标签页 */}
-      <div className="flex items-center gap-0.5 overflow-x-auto border-b border-line -mx-1 px-1">
+      <div className="flex items-center gap-0.5 overflow-x-auto border-b border-line -mx-1 px-1 no-scrollbar snap-x">
         {MODE_ORDER.map((m) => {
           const active = mode === m;
           return (
@@ -603,7 +630,7 @@ export function PracticeView() {
               key={m}
               onClick={() => enterMode(m)}
               className={cx(
-                'shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 -mb-px border-b-[3px] text-sm transition-colors cursor-pointer whitespace-nowrap',
+                'shrink-0 snap-start inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 -mb-px border-b-[3px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-95',
                 active
                   ? 'border-primary text-ink font-bold'
                   : 'border-transparent text-muted hover:text-ink'
@@ -670,7 +697,7 @@ export function PracticeView() {
 
       {/* 考试倒计时条 */}
       {inExamRunning && (
-        <div className="card px-4 py-2.5 flex items-center justify-between gap-3 sticky top-2 z-20 !border-primary/40 bg-surface/95 backdrop-blur">
+        <div className="card px-4 py-2.5 flex items-center justify-between gap-3 sticky top-2 z-20 !border-primary/40 bg-surface/95 backdrop-blur animate-pop">
           <div className="flex items-center gap-3">
             <span
               className={cx(
@@ -748,28 +775,30 @@ export function PracticeView() {
         />
       ) : q ? (
         <>
-          <QuestionCard
-            key={cardKey}
-            q={q}
-            index={index}
-            total={order.length}
-            answered={!!answeredState}
-            chosen={answeredState?.chosen}
-            correct={answeredState?.correct ?? false}
-            fav={!!progress?.favIds.includes(q.id)}
-            record={record}
-            currentSeq={seqNow}
-            isExam={mode === 'exam'}
-            examAnswer={exam?.answers[q.id]}
-            onExamChange={(ans) => handleExamChange(q, ans)}
-            onExamToggle={(idx) => handleExamToggle(q, idx)}
-            onSubmit={(ans) => void handleAnswer(q, ans)}
-            onRedo={() => handleRedo(q)}
-            onToggleFav={() => void toggleFav(q.id)}
-            onSelfEval={() => handleSelfEval(q)}
-          />
-          <div className="flex items-center justify-between gap-2">
-            <button className="btn" onClick={goPrev} disabled={index <= 0}>
+          <div className="touch-pan-y" onTouchStart={onCardTouchStart} onTouchEnd={onCardTouchEnd}>
+            <QuestionCard
+              key={cardKey}
+              q={q}
+              index={index}
+              total={order.length}
+              answered={!!answeredState}
+              chosen={answeredState?.chosen}
+              correct={answeredState?.correct ?? false}
+              fav={!!progress?.favIds.includes(q.id)}
+              record={record}
+              currentSeq={seqNow}
+              isExam={mode === 'exam'}
+              examAnswer={exam?.answers[q.id]}
+              onExamChange={(ans) => handleExamChange(q, ans)}
+              onExamToggle={(idx) => handleExamToggle(q, idx)}
+              onSubmit={(ans) => void handleAnswer(q, ans)}
+              onRedo={() => handleRedo(q)}
+              onToggleFav={() => void toggleFav(q.id)}
+              onSelfEval={() => handleSelfEval(q)}
+            />
+          </div>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
               <ChevronLeft className="w-4 h-4" /> 上一题
             </button>
             <span className="text-xs text-muted tabular-nums hidden sm:inline">
@@ -777,16 +806,16 @@ export function PracticeView() {
             </span>
             {mode === 'exam' ? (
               index < order.length - 1 ? (
-                <button className="btn btn-primary" onClick={goNext}>
+                <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
                   下一题 <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
-                <button className="btn btn-primary" onClick={() => void submitExam(false)}>
+                <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
                   <Send className="w-4 h-4" /> 交卷
                 </button>
               )
             ) : mode === 'review' ? (
-              <button className="btn btn-primary" onClick={goNext}>
+              <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
                 {index < order.length - 1 ? (
                   <>
                     下一题 <ChevronRight className="w-4 h-4" />
@@ -798,11 +827,12 @@ export function PracticeView() {
                 )}
               </button>
             ) : (
-              <button className="btn btn-primary" onClick={goNext} disabled={index >= order.length - 1}>
+              <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= order.length - 1}>
                 下一题 <ChevronRight className="w-4 h-4" />
               </button>
             )}
           </div>
+          <div className="text-center text-[11px] text-muted sm:hidden -mt-1">左右滑动也可切换题目</div>
           <div className="text-center text-[11px] text-muted hidden sm:block pt-1">
             快捷键：<span className="kbd">1</span>–<span className="kbd">4</span> / <span className="kbd">A</span>–<span className="kbd">D</span> 选择选项，
             <span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
@@ -947,7 +977,7 @@ function ExamResultView({
   onPractice: () => void;
 }) {
   return (
-    <div className="card p-4 sm:p-7">
+    <div className="card p-4 sm:p-7 animate-pop">
       <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
         <ProgressRing value={result.score} size={148} stroke={12} color={result.score >= 60 ? 'var(--ok)' : 'var(--bad)'}>
           <div className="font-display text-3xl font-extrabold tabular-nums">{result.score}</div>
@@ -1025,7 +1055,7 @@ function ReviewSummaryView({
 }) {
   const acc = summary.total ? Math.round((summary.correct / summary.total) * 100) : 0;
   return (
-    <div className="card p-4 sm:p-7">
+    <div className="card p-4 sm:p-7 animate-pop">
       <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
         <ProgressRing value={acc} size={140} stroke={12} color={acc >= 60 ? 'var(--ok)' : 'var(--warn)'}>
           <div className="font-display text-2xl font-extrabold tabular-nums">

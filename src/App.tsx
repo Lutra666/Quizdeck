@@ -244,25 +244,43 @@ function MainLayout() {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb">{content}</main>
+        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb">
+          <div key={`${view}|${app.viewParam || ''}`} className="animate-screen">
+            {content}
+          </div>
+        </main>
       </div>
 
       {/* 移动端底部导航 */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line pb-safe">
-        <div className="flex">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/92 backdrop-blur-xl border-t border-line pb-safe shadow-[0_-10px_28px_-22px_rgba(0,0,0,0.35)]">
+        <div className="flex items-stretch">
           {NAV.map((item) => {
             const active = item.match.includes(view);
             return (
               <button
                 key={item.view}
                 onClick={() => navigate(item.view)}
+                aria-current={active ? 'page' : undefined}
                 className={cx(
-                  'flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors cursor-pointer border-t-[3px]',
-                  active ? 'border-primary text-ink font-bold' : 'border-transparent text-muted'
+                  'relative flex-1 flex flex-col items-center justify-center gap-0.5 pt-2 pb-1.5 min-h-[56px] text-[11px] transition-all duration-150 cursor-pointer active:scale-[0.93] select-none',
+                  active ? 'text-primaryink font-bold' : 'text-muted font-medium'
                 )}
               >
-                {item.icon}
-                {item.label}
+                <span
+                  className={cx(
+                    'absolute top-0 h-[3px] w-8 rounded-b-full bg-primary transition-all duration-300 ease-out',
+                    active ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                  )}
+                />
+                <span
+                  className={cx(
+                    'flex items-center justify-center w-11 h-7 rounded-full transition-all duration-200',
+                    active ? 'bg-primarysoft' : 'bg-transparent'
+                  )}
+                >
+                  {item.icon}
+                </span>
+                <span>{item.label}</span>
               </button>
             );
           })}

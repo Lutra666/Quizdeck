@@ -646,6 +646,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
   letter-spacing: 0.005em;
 }
 
@@ -705,14 +706,21 @@ body {
     color: var(--ink);
     cursor: pointer;
     user-select: none;
-    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease, transform 0.12s ease, box-shadow 0.18s ease, filter 0.16s ease;
     white-space: nowrap;
     text-decoration: none;
     line-height: 1.35;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
-  .btn:hover {
-    border-color: var(--primary);
-    color: var(--primary-ink);
+  .btn:active:not(:disabled) {
+    transform: scale(0.955);
+  }
+  @media (hover: hover) {
+    .btn:hover {
+      border-color: var(--primary);
+      color: var(--primary-ink);
+    }
   }
   .btn:disabled {
     opacity: 0.45;
@@ -730,40 +738,46 @@ body {
     border-color: var(--primary);
     color: var(--on-primary);
     font-weight: 600;
-  }
-  .btn-primary:hover {
-    background: var(--primary-hover);
-    border-color: var(--primary-hover);
-    color: var(--on-primary);
+    box-shadow: 0 10px 20px -14px color-mix(in srgb, var(--primary) 90%, transparent);
   }
   .btn-ghost {
     border-color: transparent;
     background: transparent;
-  }
-  .btn-ghost:hover {
-    border-color: transparent;
-    background: var(--primary-soft);
+    box-shadow: none;
   }
   .btn-danger {
     color: var(--bad);
     border-color: color-mix(in srgb, var(--bad) 35%, transparent);
-  }
-  .btn-danger:hover {
-    border-color: var(--bad);
-    color: var(--bad-ink);
-    background: var(--bad-soft);
   }
   .btn-danger-solid {
     background: var(--bad);
     border-color: var(--bad);
     color: var(--on-bad);
     font-weight: 600;
+    box-shadow: 0 10px 20px -14px color-mix(in srgb, var(--bad) 85%, transparent);
   }
-  .btn-danger-solid:hover {
-    background: var(--bad);
-    border-color: var(--bad);
-    color: var(--on-bad);
-    filter: brightness(0.94);
+  @media (hover: hover) {
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+      color: var(--on-primary);
+    }
+    .btn-ghost:hover {
+      border-color: transparent;
+      background: var(--primary-soft);
+      color: var(--primary-ink);
+    }
+    .btn-danger:hover {
+      border-color: var(--bad);
+      color: var(--bad-ink);
+      background: var(--bad-soft);
+    }
+    .btn-danger-solid:hover {
+      background: var(--bad);
+      border-color: var(--bad);
+      color: var(--on-bad);
+      filter: brightness(0.94);
+    }
   }
   .btn-sm {
     padding: 0.28rem 0.6rem;
@@ -906,6 +920,130 @@ html[data-mode="dark"] .rich-pre {
     border-radius: 1rem 1rem 0 0 !important;
     animation: slide-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both !important;
     padding-bottom: env(safe-area-inset-bottom) !important;
+  }
+}
+
+/* ---------- 交互与动效增强 ---------- */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.card-hover {
+  transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.18s ease;
+}
+@media (hover: hover) {
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+  }
+}
+.card-hover:active {
+  transform: scale(0.992);
+}
+
+/* 选项按钮：按压反馈 + 对/错揭示动画 */
+.opt {
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease,
+    box-shadow 0.18s ease, opacity 0.2s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.opt:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.opt[data-state="correct"] {
+  animation: option-correct 0.32s ease-out;
+}
+.opt[data-state="wrong"] {
+  animation: option-shake 0.3s ease-in-out;
+}
+
+@keyframes option-correct {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+@keyframes option-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+}
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes question-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes badge-pop {
+  0% { transform: scale(0.5); }
+  65% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+@keyframes soft-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent); }
+  55% { box-shadow: 0 0 0 5px transparent; }
+}
+.animate-screen {
+  animation: screen-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.animate-question {
+  animation: question-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.animate-rise {
+  animation: rise-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.animate-badge {
+  animation: badge-pop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.dot-live {
+  animation: soft-pulse 2.2s ease-in-out infinite;
+}
+.delay-1 { animation-delay: 60ms; }
+.delay-2 { animation-delay: 120ms; }
+.delay-3 { animation-delay: 180ms; }
+.delay-4 { animation-delay: 240ms; }
+
+.sheet-grabber {
+  display: none;
+}
+@media (max-width: 767px) {
+  .sheet-grabber {
+    display: block;
+    width: 2.5rem;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong);
+    margin: 8px auto 0;
+    flex-shrink: 0;
+    opacity: 0.85;
+  }
+  .modal-panel {
+    overscroll-behavior: contain;
+  }
+  /* 移动端输入框 16px，避免 iOS 聚焦自动放大并更易点按 */
+  .input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

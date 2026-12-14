@@ -290,7 +290,7 @@ export function PairScreen() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-4 screen-safe-y">
       <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center text-center mb-6">
+        <div className="flex flex-col items-center text-center mb-6 animate-rise">
           <div className="seal w-14 h-14 text-2xl mb-3">题</div>
           <h1 className="font-display text-3xl font-extrabold tracking-tight">刷题舱</h1>
           <p className="text-[11px] text-muted mt-1.5 tracking-[0.18em] uppercase">QuizDeck · 移动端连接中心</p>
@@ -302,7 +302,7 @@ export function PairScreen() {
         </div>
 
         {netPermNeeded && (
-          <div className="rounded-xl border border-warn/40 bg-warnsoft text-warnink px-3.5 py-3 text-xs leading-relaxed mb-3.5 space-y-2">
+          <div className="rounded-xl border border-warn/40 bg-warnsoft text-warnink px-3.5 py-3 text-xs leading-relaxed mb-3.5 space-y-2 animate-pop">
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
@@ -316,7 +316,7 @@ export function PairScreen() {
         )}
 
         {/* 已保存的设备 */}
-        <div className="card p-4 space-y-2.5 mb-3.5">
+        <div className="card p-4 space-y-2.5 mb-3.5 animate-rise delay-1">
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs font-semibold text-muted flex items-center gap-1.5">
               <Monitor className="w-3.5 h-3.5 text-primary" /> 已保存的设备（{hosts.length}）
@@ -358,6 +358,7 @@ export function PairScreen() {
                               st === 'checking' && 'bg-surface2 text-muted'
                             )}
                           >
+                            {st === 'online' && <span className="w-1.5 h-1.5 rounded-full bg-ok dot-live" />}
                             {st === 'online' ? '在线' : st === 'offline' ? '离线' : st === 'invalid' ? '配对已失效' : '检测中…'}
                           </span>
                           {isCurrent && <span className="chip bg-primarysoft text-primaryink">当前页面</span>}
@@ -396,7 +397,7 @@ export function PairScreen() {
         </div>
 
         {/* 首次/重新配对 */}
-        <div className="card p-4 space-y-3 mb-3.5">
+        <div className="card p-4 space-y-3 mb-3.5 animate-rise delay-2">
           <div className="text-xs font-semibold text-muted flex items-center gap-1.5">
             <KeyRound className="w-3.5 h-3.5 text-primary" />{' '}
             {isNative
@@ -482,7 +483,7 @@ export function PairScreen() {
         </div>
 
         {/* 直达链接添加 */}
-        <div className="card p-4 space-y-2.5 mb-4">
+        <div className="card p-4 space-y-2.5 mb-4 animate-rise delay-3">
           <div className="text-xs font-semibold text-muted flex items-center gap-1.5">
             <Link2 className="w-3.5 h-3.5 text-primary" /> 用直达链接添加设备（可选）
           </div>
@@ -506,7 +507,7 @@ export function PairScreen() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-line bg-surface/80 px-4 py-3.5 text-xs text-muted leading-relaxed space-y-1.5">
+        <div className="rounded-2xl border border-line bg-surface/80 px-4 py-3.5 text-xs text-muted leading-relaxed space-y-1.5 animate-rise delay-4">
           <div className="font-semibold text-ink flex items-center gap-1.5">
             <Wifi className="w-3.5 h-3.5 text-primary" /> 如何连接（首次配对一次即可）
           </div>

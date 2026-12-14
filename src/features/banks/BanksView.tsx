@@ -148,7 +148,7 @@ export function BanksView() {
               <div
                 key={b.id}
                 className={cx(
-                  'card p-4 flex flex-col gap-3 transition-shadow hover:shadow-pop',
+                  'card card-hover p-4 flex flex-col gap-3',
                   active && '!border-primary/60 ring-1 ring-primary/25'
                 )}
               >

@@ -143,7 +143,7 @@ export function QuestionCard({
   };
 
   return (
-    <div className="card p-4 sm:p-6">
+    <div className="card p-4 sm:p-6 animate-question">
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-muted flex-wrap">
           <span className="font-semibold text-ink text-sm">
@@ -164,10 +164,18 @@ export function QuestionCard({
             onClick={onToggleFav}
             title="收藏本题"
           >
-            <Star className="w-3.5 h-3.5" fill={fav ? 'currentColor' : 'none'} />
+            <Star className={cx('w-3.5 h-3.5', fav && 'animate-badge')} fill={fav ? 'currentColor' : 'none'} />
             {fav ? '已收藏' : '收藏'}
           </button>
         )}
+      </div>
+
+      {/* 进度条：当前题位置 */}
+      <div className="h-1.5 rounded-full bg-surface2 overflow-hidden mb-4">
+        <div
+          className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+          style={{ width: `${Math.round(((index + 1) / Math.max(1, total)) * 100)}%` }}
+        />
       </div>
 
       <div className="font-display text-[1.08rem] sm:text-[1.2rem] font-bold leading-relaxed mb-4 tracking-[0.005em]">
@@ -192,6 +200,7 @@ export function QuestionCard({
                   submitFill();
                 }
               }}
+              enterKeyHint="done"
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
@@ -216,10 +225,11 @@ export function QuestionCard({
               <button
                 key={i}
                 type="button"
+                data-state={st}
                 className={cx(
-                  'opt w-full text-left flex items-start gap-3 rounded-lg border border-line px-3.5 py-3 text-[0.95rem] leading-relaxed transition-colors cursor-pointer bg-surface',
+                  'opt w-full text-left flex items-start gap-3 rounded-lg border border-line px-3.5 py-3 text-[0.95rem] leading-relaxed cursor-pointer bg-surface',
                   st === 'idle' && 'hover:border-primary hover:bg-primarysoft/60',
-                  st === 'selected' && '!border-primary bg-primarysoft',
+                  st === 'selected' && '!border-primary bg-primarysoft shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_14%,transparent)]',
                   st === 'correct' && '!border-ok bg-oksoft text-okink font-medium',
                   st === 'wrong' && '!border-bad bg-badsoft text-badink',
                   st === 'dim' && 'opacity-55 cursor-default',
@@ -230,9 +240,9 @@ export function QuestionCard({
               >
                 <span
                   className={cx(
-                    'w-6 h-6 mt-0.5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 border',
-                    st === 'correct' && 'bg-ok text-[color:var(--on-primary)] border-ok',
-                    st === 'wrong' && 'bg-bad text-[color:var(--on-primary)] border-bad',
+                    'w-6 h-6 mt-0.5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 border transition-colors',
+                    st === 'correct' && 'bg-ok text-[color:var(--on-primary)] border-ok animate-badge',
+                    st === 'wrong' && 'bg-bad text-[color:var(--on-primary)] border-bad animate-badge',
                     st === 'selected' && 'bg-primary text-[color:var(--on-primary)] border-primary',
                     st === 'idle' && 'bg-transparent border-linestrong text-muted',
                     st === 'dim' && 'bg-surface2 border-line text-muted'
@@ -262,7 +272,7 @@ export function QuestionCard({
         <>
           <div
             className={cx(
-              'mt-4 rounded-lg border px-4 py-3 text-sm',
+              'mt-4 rounded-lg border px-4 py-3 text-sm animate-pop',
               correct ? 'border-ok/40 bg-oksoft text-okink' : 'border-bad/40 bg-badsoft text-badink'
             )}
           >
@@ -300,7 +310,7 @@ export function QuestionCard({
               );
             })()}
           </div>
-          <div className="mt-3 rounded-lg bg-surface2 border border-line px-4 py-3">
+          <div className="mt-3 rounded-lg bg-surface2 border border-line px-4 py-3 animate-pop">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-muted mb-1">
               <Lightbulb className="w-3.5 h-3.5" /> 解析
             </div>

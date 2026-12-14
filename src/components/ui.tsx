@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2, Inbox } from 'lucide-react';
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -45,8 +46,20 @@ export function Modal({
     };
   }, [open, dismissible, onClose]);
 
+  const dragRef = useRef<{ y: number } | null>(null);
+  const onSheetTouchStart = (e: React.TouchEvent) => {
+    dragRef.current = { y: e.touches[0].clientY };
+  };
+  const onSheetTouchEnd = (e: React.TouchEvent) => {
+    const start = dragRef.current;
+    dragRef.current = null;
+    if (!start || !dismissible) return;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (dy > 56) onClose();
+  };
+
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div
         className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px] animate-fade"
@@ -58,29 +71,37 @@ export function Modal({
         role="dialog"
         aria-modal="true"
       >
-        {(title || dismissible) && (
-          <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-line shrink-0">
-            <div className="min-w-0">
-              {title && <div className="font-display text-base font-bold leading-snug">{title}</div>}
-              {subtitle && <div className="text-xs text-muted mt-0.5">{subtitle}</div>}
+        <div
+          className="shrink-0 sm:contents"
+          onTouchStart={onSheetTouchStart}
+          onTouchEnd={onSheetTouchEnd}
+        >
+          <div className="sheet-grabber sm:hidden" aria-hidden="true" />
+          {(title || dismissible) && (
+            <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-line shrink-0">
+              <div className="min-w-0">
+                {title && <div className="font-display text-base font-bold leading-snug">{title}</div>}
+                {subtitle && <div className="text-xs text-muted mt-0.5">{subtitle}</div>}
+              </div>
+              {dismissible && (
+                <button
+                  className="btn btn-ghost btn-sm !px-2 !py-2 -mr-1.5 -mt-1 shrink-0"
+                  onClick={onClose}
+                  aria-label="关闭"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            {dismissible && (
-              <button
-                className="btn btn-ghost btn-sm !px-1.5 !py-1.5 -mr-1 -mt-1 shrink-0"
-                onClick={onClose}
-                aria-label="关闭"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
         <div className="overflow-y-auto px-5 py-4 flex-1 min-h-0">{children}</div>
         {footer && (
           <div className="px-5 py-3.5 border-t border-line flex justify-end gap-2 flex-wrap shrink-0">{footer}</div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
