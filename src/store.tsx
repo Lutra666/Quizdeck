@@ -5,7 +5,8 @@ import { applyAnswer, localDateKey, totalAttempts } from '@shared/mastery';
 import { api, ApiError, getToken, setToken } from './api';
 import { enqueueOp, flushOps, queueSize } from './lib/offline';
 import type { PendingOp } from './lib/offline';
-import { DEFAULT_THEME, getTheme, migrateThemeId } from './lib/themes';
+import { getPalette, migrateUiPrefs, normalizePaletteId, resolveMode } from './lib/themes';
+import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
 export type ToastKind = 'info' | 'ok' | 'error';
@@ -54,8 +55,11 @@ interface AppContextValue {
   submitAnswers: (items: { questionId: string; answer: unknown; selfCorrect?: boolean }[]) => Promise<{ questionId: string; correct: boolean }[]>;
   toggleFav: (questionId: string) => Promise<void>;
 
-  theme: string;
-  setTheme: (t: string) => void;
+  palette: string;
+  setPalette: (id: string) => void;
+  mode: ThemeMode;
+  setMode: (m: ThemeMode) => void;
+  resolvedMode: 'light' | 'dark';
   fontScale: 0 | 1 | 2;
   setFontScale: (n: 0 | 1 | 2) => void;
 
@@ -84,20 +88,14 @@ export function useApp(): AppContextValue {
 const ACTIVE_BANK_KEY = 'quizdeck_active_bank_v1';
 const UI_KEY = 'quizdeck_ui_v1';
 
-function loadUi(): { theme: string; fontScale: 0 | 1 | 2 } {
+function loadUi(): UiPrefs {
   try {
     const raw = localStorage.getItem(UI_KEY);
-    if (raw) {
-      const d = JSON.parse(raw) as { theme?: string; fontScale?: number };
-      return {
-        theme: migrateThemeId(d.theme),
-        fontScale: d.fontScale === 0 || d.fontScale === 2 ? d.fontScale : 1,
-      };
-    }
+    if (raw) return migrateUiPrefs(JSON.parse(raw));
   } catch {
     /* ignore */
   }
-  return { theme: DEFAULT_THEME, fontScale: 1 };
+  return migrateUiPrefs(null);
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -118,8 +116,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<ViewName>('practice');
   const [viewParam, setViewParam] = useState<string | null>(null);
 
-  const [theme, setThemeState] = useState<string>(initialUi.theme);
+  const [palette, setPaletteState] = useState<string>(initialUi.palette);
+  const [mode, setModeState] = useState<ThemeMode>(initialUi.mode);
   const [fontScale, setFontScaleState] = useState<0 | 1 | 2>(initialUi.fontScale);
+  const [systemDark, setSystemDark] = useState<boolean>(
+    () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
@@ -549,39 +551,63 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('quizdeck-unauthorized', onUnauth);
   }, []);
 
-  /* ---------- theme / font ---------- */
+  /* ---------- palette / mode / font ---------- */
+
+  const resolvedMode = resolveMode(mode, systemDark);
 
   useEffect(() => {
-    const def = getTheme(theme);
-    document.documentElement.setAttribute('data-theme', def.id);
-    document.documentElement.classList.toggle('dark', def.dark);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const pal = getPalette(palette);
+    const root = document.documentElement;
+    root.setAttribute('data-palette', pal.id);
+    root.setAttribute('data-mode', resolvedMode);
+    root.classList.toggle('dark', resolvedMode === 'dark');
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', def.swatch[0]);
-  }, [theme]);
+    if (meta) meta.setAttribute('content', resolvedMode === 'dark' ? pal.dark[0] : pal.light[0]);
+  }, [palette, resolvedMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-fs', String(fontScale));
   }, [fontScale]);
 
-  const setTheme = useCallback((t: string) => {
-    const id = migrateThemeId(t);
-    setThemeState(id);
+  const uiRef = useRef({ palette, mode, fontScale });
+  uiRef.current = { palette, mode, fontScale };
+  const persistUi = useCallback((patch: Partial<UiPrefs>) => {
     try {
-      const d = loadUi();
-      localStorage.setItem(UI_KEY, JSON.stringify({ ...d, theme: id }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ ...uiRef.current, ...patch }));
     } catch {
       /* ignore */
     }
   }, []);
-  const setFontScale = useCallback((n: 0 | 1 | 2) => {
-    setFontScaleState(n);
-    try {
-      const d = loadUi();
-      localStorage.setItem(UI_KEY, JSON.stringify({ ...d, fontScale: n }));
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const setPalette = useCallback(
+    (id: string) => {
+      const pid = normalizePaletteId(id);
+      setPaletteState(pid);
+      persistUi({ palette: pid });
+    },
+    [persistUi]
+  );
+  const setMode = useCallback(
+    (m: ThemeMode) => {
+      const mm: ThemeMode = m === 'dark' || m === 'auto' ? m : 'light';
+      setModeState(mm);
+      persistUi({ mode: mm });
+    },
+    [persistUi]
+  );
+  const setFontScale = useCallback(
+    (n: 0 | 1 | 2) => {
+      setFontScaleState(n);
+      persistUi({ fontScale: n });
+    },
+    [persistUi]
+  );
 
   const setActiveBank = useCallback(
     (id: string) => {
@@ -614,8 +640,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshSettings,
     submitAnswers,
     toggleFav,
-    theme,
-    setTheme,
+    palette,
+    setPalette,
+    mode,
+    setMode,
+    resolvedMode,
     fontScale,
     setFontScale,
     toasts,
