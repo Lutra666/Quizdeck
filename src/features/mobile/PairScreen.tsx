@@ -10,11 +10,13 @@ import {
   Link2,
   Plus,
   Smartphone,
+  ScanLine,
 } from 'lucide-react';
 import { useApp } from '@/store';
 import { loadHosts, normalizeHostInput, parseDirectLink, probeHost, removeHost, saveHost } from '@/lib/hosts';
 import type { HostStatus, SavedHost } from '@/lib/hosts';
 import { isNativeApp } from '@/lib/platform';
+import { isQrScannerAvailable, parseScannedQr, scanQrCode } from '@/lib/scan';
 import { formatRelative } from '@/lib/format';
 import { Spinner, cx } from '@/components/ui';
 
@@ -44,6 +46,8 @@ export function PairScreen() {
   const [connectingUrl, setConnectingUrl] = useState('');
   const [linkInput, setLinkInput] = useState('');
   const [addingLink, setAddingLink] = useState(false);
+  const [scanAvailable] = useState(() => isQrScannerAvailable());
+  const [scanning, setScanning] = useState(false);
 
   const currentOrigin = isNative ? '' : window.location.origin;
 
@@ -105,6 +109,67 @@ export function PairScreen() {
       const list = loadHosts();
       setHosts(list);
       void checkAll(list);
+    }
+  };
+
+  /** 扫码连接：扫电脑端「设置 → 局域网连接」二维码（?pair=配对码）或直达链接二维码（?token=） */
+  const handleScanConnect = async () => {
+    if (scanning || busy) return;
+    setScanning(true);
+    try {
+      const res = await scanQrCode();
+      if (res.status === 'cancelled') return;
+      if (res.status !== 'ok' || !res.text) {
+        toast(res.message || '扫码失败，请重试', 'error');
+        return;
+      }
+      const parsed = parseScannedQr(res.text);
+      if (parsed.kind === 'invalid') {
+        toast('未识别到 QuizDeck 连接二维码，请扫描电脑端「设置 → 局域网连接」页面的二维码', 'error');
+        return;
+      }
+      if (parsed.kind === 'address') {
+        setAddress(parsed.url);
+        toast('已识别电脑地址，请输入电脑端显示的 6 位配对码（或在电脑端刷新二维码后重扫）', 'info');
+        return;
+      }
+      if (parsed.kind === 'pair') {
+        setAddress(parsed.url);
+        setCode(parsed.code);
+        setBusy(true);
+        const ok = await pairWithHost(parsed.url, parsed.code);
+        setBusy(false);
+        if (ok) {
+          try {
+            localStorage.setItem(LAST_HOST_KEY, normalizeHostInput(parsed.url));
+          } catch {
+            /* ignore */
+          }
+          const list = loadHosts();
+          setHosts(list);
+          void checkAll(list);
+        } else {
+          toast('已识别二维码，但配对失败：配对码可能已过期，请在电脑端刷新二维码后重扫', 'error');
+        }
+        return;
+      }
+      // 直达链接二维码（?token=…）：保存并直连
+      setBusy(true);
+      try {
+        const probe = await probeHost({ url: parsed.url, token: parsed.token, name: parsed.url });
+        const name = probe.serverName || parsed.url.replace(/^https?:\/\//, '');
+        const saved: SavedHost = { url: parsed.url, name, token: parsed.token, lastConnectedAt: Date.now() };
+        saveHost(saved);
+        const list = loadHosts();
+        setHosts(list);
+        const ok = await connectSavedHost(saved);
+        if (!ok) toast('已识别直达链接，但连接失败（请确认电脑端已开机并在同一局域网）', 'error');
+        void checkAll(list);
+      } finally {
+        setBusy(false);
+      }
+    } finally {
+      setScanning(false);
     }
   };
 
@@ -183,7 +248,13 @@ export function PairScreen() {
           </div>
           {hosts.length === 0 ? (
             <div className="text-[11px] text-muted leading-relaxed rounded-lg bg-surface2 border border-line px-3 py-2.5">
-              还没有保存的设备。首次使用请在下方{isNative ? '填写电脑地址与 6 位配对码' : '输入电脑端显示的 6 位配对码'}完成配对；配对成功后会自动记住这台电脑，
+              还没有保存的设备。首次使用请在下方
+              {isNative
+                ? scanAvailable
+                  ? '点「扫码连接电脑」扫描电脑端二维码，或手动填写电脑地址与 6 位配对码'
+                  : '填写电脑地址与 6 位配对码'
+                : '输入电脑端显示的 6 位配对码'}
+              完成配对；配对成功后会自动记住这台电脑，
               下次打开直接点「一键连接」即可，无需再扫码。
             </div>
           ) : (
@@ -249,8 +320,27 @@ export function PairScreen() {
         <div className="card p-4 space-y-3 mb-3.5">
           <div className="text-xs font-semibold text-muted flex items-center gap-1.5">
             <KeyRound className="w-3.5 h-3.5 text-primary" />{' '}
-            {isNative ? '添加设备：输入电脑地址与 6 位配对码' : '添加设备：输入电脑端显示的 6 位配对码'}
+            {isNative
+              ? scanAvailable
+                ? '添加设备：扫码或输入电脑地址与配对码'
+                : '添加设备：输入电脑地址与 6 位配对码'
+              : '添加设备：输入电脑端显示的 6 位配对码'}
           </div>
+          {scanAvailable && (
+            <>
+              <button
+                className={cx('btn btn-primary w-full !py-3', scanning && 'opacity-80')}
+                onClick={() => void handleScanConnect()}
+                disabled={scanning || busy}
+              >
+                {scanning ? <Spinner className="w-4 h-4" /> : <ScanLine className="w-4 h-4" />}
+                {scanning ? '正在扫码…' : '扫码连接电脑'}
+              </button>
+              <div className="flex items-center gap-2 text-[11px] text-muted">
+                <span className="h-px flex-1 bg-line" /> 或手动填写 <span className="h-px flex-1 bg-line" />
+              </div>
+            </>
+          )}
           {isNative && (
             <div>
               <div className="text-[11px] text-muted mb-1">电脑地址（见电脑端「设置 → 局域网连接 → 局域网访问地址」）</div>
@@ -329,7 +419,12 @@ export function PairScreen() {
           {isNative ? (
             <>
               <div>1. 在电脑上打开 QuizDeck 刷题舱（保持运行）。</div>
-              <div>2. 电脑端进入「设置 → 局域网连接」，查看「局域网访问地址」（例如 192.168.1.5:47800）与 6 位配对码，在上方填写。</div>
+              <div>
+                2. 电脑端进入「设置 → 局域网连接」，
+                {scanAvailable
+                  ? '点上方「扫码连接电脑」扫描页面上的二维码即可（也可手动填写「局域网访问地址」与 6 位配对码）。'
+                  : '查看「局域网访问地址」（例如 192.168.1.5:47800）与 6 位配对码，在上方填写。'}
+              </div>
               <div>3. 手机与电脑需连接同一个 Wi-Fi / 路由器。</div>
               <div>4. 配对成功后本机会记住这台电脑：以后打开 App 直接点「一键连接」；也可在电脑端复制「直达链接」发到手机粘贴添加。</div>
             </>
