@@ -103,7 +103,13 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - 首次配对：在 App 内填写电脑地址（电脑端「设置 → 局域网连接」中的「局域网访问地址」，如 `192.168.1.5:47800`）+ 6 位配对码；或粘贴电脑端复制的「直达链接」。**无需相机扫码**
 - 配对一次即记住：连接中心列出所有已保存电脑并实时探测 在线 / 离线 / 配对已失效，点「一键连接」直连；支持多台主机切换；再次打开 App 自动连回上次的电脑；电脑未开机时可从错误页「返回连接中心」
 - 包信息：应用名「刷题舱」，`applicationId com.quizdeck.app`，最低 Android 8.0（API 26），targetSdk 37；release 包使用本机调试密钥签名（自用侧载，未上架应用商店）
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.6.0.apk`；也可在 GitHub Actions 手动触发「Build Android APK」
+- **前端热更新（免重装升级界面）**：电脑主机提供 `GET /api/app/bundle`（清单：版本、`bundleId`、zip 的 SHA-256、`minShell`）与 `GET /api/app/bundle.zip`（主机当前 `dist/renderer` 的 zip）；APK 连接成功后自动比对，若与当前运行的 bundle 不同则通过 **Capawesome Live Update** 插件下载并校验 SHA-256 → 设为 next → reload 生效；也可在「设置（我的）→ 界面更新 → 检查更新」手动触发。加载失败自动回滚：新包 15 秒内未 `ready()` 下次启动回退到上一版并拉黑该包；壳版本低于 `minShell` 时跳过并提示。原生壳（权限 / 插件 / 图标）改动仍需重新安装 APK
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.7.0.apk`；也可在 GitHub Actions 手动触发「Build Android APK」
+
+### 桌面端自动更新（electron-updater）
+- 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
+- 发现新版本后台下载 → 完成后弹窗「立即重启安装 / 稍后」；托盘右键菜单提供「检查更新 / 重启并安装 vX」；选择「稍后」会在退出程序时自动安装
+- 发布新版本时需把 `latest.yml`、`QuizDeck Setup x.y.z.exe`、`QuizDeck Setup x.y.z.exe.blockmap` 一并上传到 GitHub Release；安装包未做商业签名，更新时 Windows 可能弹出 SmartScreen 提示
 
 ## 架构
 
@@ -146,6 +152,7 @@ src/
   components/ ui.tsx    通用 UI 组件
   lib/hosts.ts          已保存主机存储、直达链接解析、主机在线探测
   lib/platform.ts       原生壳（APK）检测与平台判断
+  lib/liveUpdate.ts     APK 前端热更新（清单比对 / 下载校验 / 切换刷新 / 回滚就绪 / 旧包清理）
   lib/themes.ts         9 套配色 × 浅色 / 深色主题定义
   index.css             主题 CSS 变量与组件样式
   store.tsx             App 状态、SSE、离线队列、主题、连接中心
@@ -153,7 +160,7 @@ src/
 public/                 Web App Manifest、主屏幕图标（PWA）
 android/                Android 原生工程（Capacitor 9，含品牌图标/启动图与 Gradle 配置）
 capacitor.config.json   Capacitor 壳配置（内置前端目录、http scheme、cleartext）
-tests/                  解析引擎 / 判分 / 掌握度 / CSV / AI(mock) / 样张 / 服务端 API / 已保存主机 / 原生壳 测试
+tests/                  解析引擎 / 判分 / 掌握度 / CSV / AI(mock) / 样张 / 服务端 API / 已保存主机 / 原生壳 / 热更新 测试
 scripts/                样张生成、Electron 构建、Android APK 构建、截图采集、开发服务
 ```
 
@@ -182,7 +189,7 @@ npm run package        # 产物在 release/QuizDeck Setup x.y.z.exe 与 release/
 构建 Android APK：
 
 ```bash
-npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease → release/QuizDeck-Android-v1.6.0.apk
+npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease → release/QuizDeck-Android-v1.7.0.apk
 ```
 
 > 需要 Node.js 24+、JDK 21（`JAVA_HOME`）与 Android SDK（`platforms;android-37`、`build-tools;37.0.0`）。
@@ -196,7 +203,7 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：106 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 12 / 已保存主机 7 / 原生壳与 API 基址 3）
+npm test               # Vitest：122 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 15 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -224,6 +231,12 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.7.0
+- **APK 前端热更新（免重装升级界面）**：电脑主机新增 `GET /api/app/bundle`（清单：版本 / bundleId / SHA-256 / minShell）与 `GET /api/app/bundle.zip`（当前 `dist/renderer` 的 zip，缓存于内存）；APK 连接成功后自动比对并通过 **Capawesome Live Update 9** 插件下载、校验 SHA-256、切换并刷新；加载异常的包 15 秒未 `ready()` 下次启动自动回滚并拉黑；壳版本低于 `minShell` 时跳过并提示
+- 移动端「设置（我的）→ 界面更新」新增「检查更新」按钮与热更新说明（浏览器端显示「跟随电脑端实时更新」）
+- **Electron 桌面端自动更新**：接入 `electron-updater`（GitHub Releases：`Lutra666/Quizdeck`），启动后及每 6 小时检查；后台下载完成后弹窗询问「立即重启安装 / 稍后」，托盘菜单支持「检查更新 / 重启并安装」；退出时自动安装
+- 新增 `tests/liveupdate.test.ts`（13 例）与热更新包服务端测试（3 例），总测试 122；APK / 桌面端同步升级至 1.7.0
 
 ### v1.6.0
 - **Android APK**：新增 Capacitor 9 原生壳工程（`android/`）与应用图标 / 启动图，同一套移动端前端离线随 APK 内置；应用名「刷题舱」，`applicationId com.quizdeck.app`，minSdk 26 / targetSdk 37
@@ -284,6 +297,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 旧版 `.doc` / `.ppt` 请先另存为 `.docx` / `.pptx`
 - 手机端需要与电脑端在同一局域网；局域网 HTTP 非安全上下文，不支持 Service Worker 离线缓存（只做断线队列补传与主屏幕图标）
 - Android APK 为个人侧载包：使用调试密钥签名、未上架应用商店；APK 内暂不支持把 Anki / CSV / JSON 导出保存为手机文件（请在电脑端或手机浏览器中使用）；APK 首次配对需手动输入电脑地址 + 配对码或粘贴直达链接，暂未内置相机扫码
+- 热更新只覆盖 Web 前端（界面 / 交互逻辑），涉及原生壳（权限、插件、图标、SDK）的改动仍需重新安装 APK；桌面端自动更新依赖能访问 GitHub Releases，安装包未签名时 Windows 可能弹出 SmartScreen 提示
 - 考试进行中刷新页面不会恢复当次考试状态
 
 ## License
