@@ -196,7 +196,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 
 ## 更新日志
 
-### v1.5.0
+### v1.4.1
 - AI 解析设置新增常见服务商预设：OpenAI / DeepSeek / 通义千问 / Kimi / 智谱 GLM / 硅基流动 / 火山方舟 / Ollama 本地，点击即填入 Base URL（可再手动修改）
 - 新增「获取模型」：服务端 `POST /api/ai/models` 从 `{Base URL}/models` 反向拉取可用模型列表（去重排序），设置页以输入提示 + 下拉选择呈现；接口不支持或认证失败时给出明确提示
 - 支持无 API Key 的本地 OpenAI 兼容服务（如 Ollama）：AI 解析、测试连接、获取模型均可不填 Key
