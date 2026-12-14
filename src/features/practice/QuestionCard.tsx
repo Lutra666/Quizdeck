@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, X, RotateCcw, Star, Lightbulb, Send } from 'lucide-react';
 import type { Question, QuestionRecord } from '@shared/types';
 import { LETTERS, TYPE_LABEL, MASTERY_LABEL } from '@shared/constants';
-import { masteryOf } from '@shared/mastery';
+import { masteryOf, nextReviewLabel, normalizeRecord, REVIEW_INTERVALS } from '@shared/mastery';
 import { RichText } from '@/lib/rich';
 import { cx } from '@/components/ui';
 
@@ -51,6 +51,8 @@ export interface QuestionCardProps {
   correct: boolean;
   fav: boolean;
   record?: QuestionRecord;
+  /** 当前累计答题序号（用于显示“再答 N 题后复习”） */
+  currentSeq?: number;
   isExam: boolean;
   examAnswer: unknown;
   onExamChange: (ans: unknown) => void;
@@ -70,6 +72,7 @@ export function QuestionCard({
   correct,
   fav,
   record,
+  currentSeq = 0,
   isExam,
   examAnswer,
   onExamChange,
@@ -279,6 +282,23 @@ export function QuestionCard({
                 我答对了，按自评改判正确
               </button>
             )}
+            {(() => {
+              const r = normalizeRecord(record);
+              if (!r) return null;
+              const stage = r.stage ?? 0;
+              return (
+                <div className="mt-2 pt-2 border-t border-current/15 text-xs opacity-85 flex items-center gap-1.5 flex-wrap">
+                  <span className="font-semibold">题数间隔复习</span>
+                  {r.lastCorrect === false ? (
+                    <span>答错已重置：立即到期（进入错题本，智能复习优先回归）</span>
+                  ) : (
+                    <span>
+                      下次复习：{nextReviewLabel(r, currentSeq)}（当前间隔 {REVIEW_INTERVALS[stage]} 题）
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
           </div>
           <div className="mt-3 rounded-lg bg-surface2 border border-line px-4 py-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-muted mb-1">

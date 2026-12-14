@@ -21,7 +21,7 @@ export function AnswerSheet({
   questions: Question[];
   currentIndex: number;
   onJump: (i: number) => void;
-  statusOf: (q: Question) => SheetStatus;
+  statusOf: (q: Question, i: number) => SheetStatus;
   favIds?: string[];
   title?: string;
   legend?: { label: string; cls: string }[];
@@ -74,7 +74,7 @@ export function AnswerSheet({
       ) : (
         <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
           {items.map(({ question, i }) => {
-            const st = statusOf(question);
+            const st = statusOf(question, i);
             const fav = favIds?.includes(question.id);
             return (
               <button

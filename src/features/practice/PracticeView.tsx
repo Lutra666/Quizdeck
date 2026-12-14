@@ -16,10 +16,18 @@ import {
   Trophy,
   Play,
 } from 'lucide-react';
-import type { PracticeMode, Question } from '@shared/types';
+import type { PracticeMode, Question, QuestionRecord } from '@shared/types';
 import { MODE_LABEL, REVIEW_SIZE } from '@shared/constants';
 import { gradeAnswer } from '@shared/grade';
-import { pickSmartReview } from '@shared/mastery';
+import {
+  applyAnswer,
+  countDue,
+  normalizeRecord,
+  pickReviewSession,
+  REVIEW_INTERVALS,
+  REVIEW_SESSION_MAX,
+  totalAttempts,
+} from '@shared/mastery';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { RichText } from '@/lib/rich';
@@ -43,7 +51,12 @@ const MODE_ORDER: PracticeMode[] = ['practice', 'random', 'wrong', 'fav', 'revie
 
 interface ReviewSession {
   questions: Question[];
-  answers: Record<string, AnsweredState>;
+  /** 以队列位置（索引）为键：同一道题回归重做时是新的位置，互不覆盖 */
+  answers: Record<number, AnsweredState>;
+  /** 本轮各题最新一次调度记录（用于按题数间隔把到期题重新排入队尾） */
+  records: Record<string, QuestionRecord>;
+  initialDue: number;
+  initialNew: number;
 }
 interface ExamState {
   questions: Question[];
@@ -70,6 +83,8 @@ interface ExamResultData {
 interface ReviewSummaryData {
   total: number;
   correct: number;
+  /** 本轮因错题/到期回归重做而追加的题次数 */
+  requeued: number;
   wrong: { q: Question; status: 'wrong' | 'skipped' }[];
 }
 
@@ -167,7 +182,7 @@ export function PracticeView() {
 
   let answeredState: AnsweredState | null = null;
   if (q) {
-    if (mode === 'review') answeredState = reviewSession?.answers[q.id] ?? null;
+    if (mode === 'review') answeredState = reviewSession?.answers[index] ?? null;
     else if (mode !== 'exam') {
       if (record && record.attempts > 0 && redoNonce === undefined) {
         answeredState = { chosen: record.lastAnswer, correct: record.lastCorrect };
@@ -192,16 +207,19 @@ export function PracticeView() {
     (t: string) => {
       const b = bankRef.current;
       if (!b) return;
-      const picks = pickSmartReview(b.questions, progressRef.current?.records ?? {}, t, REVIEW_SIZE);
-      if (!picks.length) {
-        toast('当前分类下没有可复习的题目', 'info');
+      const pick = pickReviewSession(b.questions, progressRef.current?.records ?? {}, t, REVIEW_SIZE);
+      if (!pick.questions.length) {
+        toast('当前分类下没有到期复习题，也没有新题', 'info');
         return;
       }
-      setReviewSession({ questions: picks, answers: {} });
+      setReviewSession({ questions: pick.questions, answers: {}, records: {}, initialDue: pick.dueCount, initialNew: pick.newCount });
       setReviewSummary(null);
       setMode('review');
       setIndex(0);
       setSheetOpen(false);
+      if (pick.dueCount > 0) {
+        toast(`本轮安排：到期复习 ${pick.dueCount} 题${pick.newCount > 0 ? ` + 新题 ${pick.newCount} 题` : ''}`, 'info');
+      }
     },
     [toast]
   );
@@ -233,9 +251,37 @@ export function PracticeView() {
   const handleAnswer = async (question: Question, answer: unknown, selfCorrect = false) => {
     if (mode === 'review') {
       const correct = selfCorrect || gradeAnswer(question, answer);
-      setReviewSession((prev) =>
-        prev ? { ...prev, answers: { ...prev.answers, [question.id]: { chosen: answer, correct } } } : prev
-      );
+      const recs = progressRef.current?.records ?? {};
+      const seqAfter = totalAttempts(recs) + 1;
+      const newRec = applyAnswer(recs[question.id], correct, answer, Date.now(), seqAfter);
+      setReviewSession((prev) => {
+        if (!prev) return prev;
+        const at = Math.min(index, prev.questions.length - 1);
+        const answers = { ...prev.answers, [at]: { chosen: answer, correct } };
+        const records = { ...prev.records, [question.id]: newRec };
+        // 题数间隔回归：答错立即到期；答对后若按题数间隔会在本轮队列结束前到期，也排回队尾
+        let questions = prev.questions;
+        if (questions.length < REVIEW_SESSION_MAX) {
+          const pendingIds = new Set(questions.slice(at + 1).map((x) => x.id));
+          const pendingCount = questions.length - (at + 1);
+          const estEndSeq = seqAfter + pendingCount;
+          const additions: Question[] = [];
+          for (const [qid, rec] of Object.entries(records)) {
+            if (questions.length + additions.length >= REVIEW_SESSION_MAX) break;
+            if (pendingIds.has(qid)) continue;
+            const nr = normalizeRecord(rec);
+            if (nr && nr.dueSeq <= estEndSeq) {
+              const qq = questions.find((x) => x.id === qid);
+              if (qq) {
+                additions.push(qq);
+                pendingIds.add(qid);
+              }
+            }
+          }
+          if (additions.length) questions = [...questions, ...additions];
+        }
+        return { ...prev, answers, records, questions };
+      });
       void submitAnswers([{ questionId: question.id, answer, selfCorrect }]);
       return;
     }
@@ -259,7 +305,7 @@ export function PracticeView() {
       setReviewSession((prev) => {
         if (!prev) return prev;
         const a = { ...prev.answers };
-        delete a[question.id];
+        delete a[index];
         return { ...prev, answers: a };
       });
       setRedoReviewTick((n) => n + 1);
@@ -364,14 +410,30 @@ export function PracticeView() {
   const finishReview = () => {
     const s = reviewSession;
     if (!s) return;
+    // 同一道题可能多次回归重做：汇总按去重后的题目计，取最后一次已作答的结果
+    const orderUniq: Question[] = [];
+    const latestAnswer: Record<string, AnsweredState | null> = {};
+    s.questions.forEach((question, i) => {
+      if (!(question.id in latestAnswer)) {
+        orderUniq.push(question);
+        latestAnswer[question.id] = null;
+      }
+      const a = s.answers[i];
+      if (a) latestAnswer[question.id] = a;
+    });
     const wrong: ReviewSummaryData['wrong'] = [];
     let correct = 0;
-    for (const question of s.questions) {
-      const a = s.answers[question.id];
+    for (const question of orderUniq) {
+      const a = latestAnswer[question.id];
       if (a?.correct) correct++;
       else wrong.push({ q: question, status: a ? 'wrong' : 'skipped' });
     }
-    setReviewSummary({ total: s.questions.length, correct, wrong });
+    setReviewSummary({
+      total: orderUniq.length,
+      correct,
+      requeued: Math.max(0, s.questions.length - orderUniq.length),
+      wrong,
+    });
   };
 
   /* ---------- 导航 ---------- */
@@ -427,8 +489,7 @@ export function PracticeView() {
         return;
       }
       if (idx >= cur.options.length) return;
-      const isAnswered = mode === 'review' ? !!reviewSession?.answers[cur.id] : !!answeredState;
-      if (isAnswered) return;
+      if (!!answeredState) return;
       if (cur.type === 'single' || cur.type === 'judge') void handleAnswer(cur, idx);
     };
     window.addEventListener('keydown', onKey);
@@ -442,6 +503,11 @@ export function PracticeView() {
     return bank.questions.filter((x) => progress.records[x.id]?.lastCorrect === false).length;
   }, [bank, progress]);
   const favCount = progress?.favIds.length ?? 0;
+  const seqNow = totalAttempts(progress?.records);
+  const dueCount = useMemo(
+    () => countDue(bank?.questions ?? [], progress?.records ?? {}, totalAttempts(progress?.records)),
+    [bank, progress]
+  );
 
   const stats = useMemo(() => {
     const total = order.length;
@@ -472,10 +538,10 @@ export function PracticeView() {
     return { total, done, acc, wrong };
   }, [order, progress, mode, reviewSession, exam]);
 
-  const statusOf = (question: Question): SheetStatus => {
+  const statusOf = (question: Question, i: number): SheetStatus => {
     if (mode === 'exam') return hasAnswerValue(exam?.answers[question.id]) ? 'answered' : 'todo';
     if (mode === 'review') {
-      const a = reviewSession?.answers[question.id];
+      const a = reviewSession?.answers[i];
       return a ? (a.correct ? 'correct' : 'wrong') : 'todo';
     }
     const rec = progress?.records[question.id];
@@ -486,7 +552,7 @@ export function PracticeView() {
   /* ---------- 渲染 ---------- */
 
   const cardKey = q
-    ? `${q.id}:${mode}:${redoIds[q.id] ?? 0}:${mode === 'review' ? redoReviewTick : 0}`
+    ? `${q.id}:${mode}:${redoIds[q.id] ?? 0}:${mode === 'review' ? `${index}:${redoReviewTick}` : 0}`
     : 'none';
 
   const inExamRunning = mode === 'exam' && !!exam;
@@ -557,6 +623,11 @@ export function PracticeView() {
               )}
               {m === 'fav' && (
                 <span className="text-[11px] tabular-nums px-1.5 rounded-full leading-5 text-muted">{favCount}</span>
+              )}
+              {m === 'review' && dueCount > 0 && (
+                <span className="text-[11px] tabular-nums px-1.5 rounded-full leading-5 bg-primarysoft text-primaryink" title="今日到期需复习的题目数">
+                  {dueCount}
+                </span>
               )}
             </button>
           );
@@ -687,6 +758,7 @@ export function PracticeView() {
             correct={answeredState?.correct ?? false}
             fav={!!progress?.favIds.includes(q.id)}
             record={record}
+            currentSeq={seqNow}
             isExam={mode === 'exam'}
             examAnswer={exam?.answers[q.id]}
             onExamChange={(ans) => handleExamChange(q, ans)}
@@ -966,7 +1038,11 @@ function ReviewSummaryView({
             <Brain className="w-5 h-5 text-primary" /> 本轮智能复习完成
           </div>
           <div className="text-sm text-muted leading-relaxed">
-            正确率 {acc}%。{summary.wrong.length === 0 ? '全部答对，太棒了！' : `有 ${summary.wrong.length} 道题需要继续巩固，已重新排入下一轮优先级。`}
+            正确率 {acc}%。{summary.wrong.length === 0 ? '全部答对，太棒了！' : `有 ${summary.wrong.length} 道题需要继续巩固，已重置为待复习。`}
+            {summary.requeued > 0 && ` 本轮队列中错题/到期题共回归重做 ${summary.requeued} 次。`}
+          </div>
+          <div className="text-xs text-muted/90 leading-relaxed mt-1.5">
+            题数间隔已自动排期：到期答对的题进入下一间隔（4 → 10 → 20 → 35 → 55 → 80 题逐级拉长）；答错或未作答的题立即到期、回到错题本，下一组智能复习会优先再次出现。
           </div>
           <div className="flex gap-2 mt-4 flex-wrap">
             <button className="btn btn-primary btn-sm" onClick={onAgain}>

@@ -43,6 +43,10 @@ export interface QuestionRecord {
   lastCorrect: boolean;
   lastAnswer: unknown;
   lastAt: number;
+  /** 题数间隔等级 0..6（0 = 待重学/立即回归，依次间隔 4/10/20/35/55/80 题） */
+  stage?: number;
+  /** 到期复习的累计答题序号（seqNow ≥ dueSeq 时到期） */
+  dueSeq?: number;
 }
 
 export interface BankProgress {

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, Target, CheckCircle2, Layers, TrendingUp, AlertCircle } from 'lucide-react';
+import { Activity, Target, CheckCircle2, Layers, TrendingUp, AlertCircle, CalendarClock } from 'lucide-react';
 import type { Mastery } from '@shared/types';
 import { MASTERY_LABEL } from '@shared/constants';
-import { masteryOf } from '@shared/mastery';
+import { MASTERED_STAGE, REVIEW_INTERVALS, masteryOf, normalizeRecord, totalAttempts } from '@shared/mastery';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { recentDays } from '@/lib/format';
@@ -131,6 +131,77 @@ const MASTERY_COLORS: Record<Mastery, string> = {
   mastered: 'var(--ok)',
 };
 
+function ReviewPlanCard() {
+  const { bank, progress } = useApp();
+  const plan = useMemo(() => {
+    const questions = bank?.questions ?? [];
+    const records = progress?.records ?? {};
+    const seqNow = totalAttempts(records);
+    const labels = ['现在', '1-4 题', '5-10 题', '11-20 题', '21-35 题', '35 题后'];
+    const ranges: [number, number][] = [
+      [-Infinity, 0],
+      [1, REVIEW_INTERVALS[1]],
+      [REVIEW_INTERVALS[1] + 1, REVIEW_INTERVALS[2]],
+      [REVIEW_INTERVALS[2] + 1, REVIEW_INTERVALS[3]],
+      [REVIEW_INTERVALS[3] + 1, REVIEW_INTERVALS[4]],
+      [REVIEW_INTERVALS[4] + 1, Infinity],
+    ];
+    const buckets = labels.map((label) => ({ label, count: 0 }));
+    let mastered = 0;
+    let scheduled = 0;
+    for (const q of questions) {
+      const r = normalizeRecord(records[q.id]);
+      if (!r) continue;
+      scheduled++;
+      if (masteryOf(r) === 'mastered') mastered++;
+      const gap = r.dueSeq - seqNow;
+      const bi = ranges.findIndex(([lo, hi]) => gap >= lo && gap <= hi);
+      if (bi >= 0) buckets[bi].count++;
+    }
+    const max = Math.max(1, ...buckets.map((b) => b.count));
+    return { buckets, mastered, scheduled, dueNow: buckets[0].count, seqNow, max };
+  }, [bank, progress]);
+
+  return (
+    <div className="card p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+        <div className="text-sm font-semibold flex items-center gap-1.5">
+          <CalendarClock className="w-4 h-4 text-primary" /> 复习计划（按题数间隔）
+        </div>
+        <div className="text-xs text-muted">
+          现在待复习 <span className={cx('font-semibold', plan.dueNow > 0 ? 'text-primaryink' : '')}>{plan.dueNow}</span> 题 · 已掌握{' '}
+          {plan.mastered} 题 · 累计作答 {plan.seqNow} 题
+        </div>
+      </div>
+      <div className="text-xs text-muted leading-relaxed mb-3">
+        按题数而非日期排期：答对后隔 4 → 10 → 20 → 35 → 55 → 80 题逐级拉长回归间隔（未到期的提前重做不升级）；答错立即到期。
+        「智能复习」优先抽取到期题，本轮内答错或到期的题会按题数回到队尾重做（单轮最多 40 题）。
+      </div>
+      {plan.scheduled === 0 ? (
+        <div className="text-xs text-muted rounded-lg bg-surface2 border border-line px-3 py-2.5">
+          完成任意题目后，这里会按题数间隔自动生成接下来的复习波次。
+        </div>
+      ) : (
+        <div className="flex items-end gap-2 h-24">
+          {plan.buckets.map((b, i) => (
+            <div key={i} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+              <div className="text-[10px] text-muted tabular-nums leading-none">{b.count > 0 ? b.count : ''}</div>
+              <div
+                className="w-full rounded-t-md bg-primary transition-all"
+                style={{
+                  height: b.count > 0 ? `${Math.max(8, (b.count / plan.max) * 100)}%` : '3px',
+                  opacity: b.count > 0 ? (i === 0 ? 1 : 0.6) : 0.2,
+                }}
+              />
+              <div className={cx('text-[10px] leading-none', i === 0 ? 'text-ink font-semibold' : 'text-muted')}>{b.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StatsView() {
   const { bank, progress } = useApp();
 
@@ -246,12 +317,17 @@ export function StatsView() {
             <CheckCircle2 className="w-3.5 h-3.5" /> 已掌握
           </div>
           <div className="font-serif text-2xl font-extrabold tabular-nums mt-1.5 text-ok">{data.mastery.mastered}</div>
-          <div className="text-[11px] text-muted mt-0.5">连续答对 ≥ 2 次</div>
+          <div className="text-[11px] text-muted mt-0.5">复习间隔达到 {REVIEW_INTERVALS[MASTERED_STAGE]} 题及以上</div>
         </div>
       </div>
 
+      <ReviewPlanCard />
+
       <div className="card p-4 sm:p-5">
-        <div className="text-sm font-semibold mb-3">掌握度分布</div>
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+          <div className="text-sm font-semibold">掌握度分布</div>
+          <div className="text-[11px] text-muted">按题数间隔等级：已掌握 = 间隔 ≥ {REVIEW_INTERVALS[MASTERED_STAGE]} 题</div>
+        </div>
         <div className="h-3 rounded-full overflow-hidden flex bg-surface2 border border-line">
           {(['mastered', 'learning', 'weak', 'new'] as Mastery[]).map((m) =>
             data.mastery[m] > 0 ? (

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Bank, BankMeta, BankProgress, MeResponse, PublicSettings } from '@shared/types';
 import { gradeAnswer } from '@shared/grade';
-import { applyAnswer, localDateKey } from '@shared/mastery';
+import { applyAnswer, localDateKey, totalAttempts } from '@shared/mastery';
 import { api, ApiError, getToken, setToken } from './api';
 import { enqueueOp, flushOps, queueSize } from './lib/offline';
 import type { PendingOp } from './lib/offline';
@@ -321,8 +321,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const base: BankProgress = prev
           ? { ...prev, records: { ...prev.records }, favIds: [...prev.favIds], daily: { ...prev.daily } }
           : { records: {}, favIds: [], daily: {} };
+        let cursor = totalAttempts(base.records);
         for (const r of results) {
-          base.records[r.questionId] = applyAnswer(base.records[r.questionId], r.correct, r.answer, now);
+          cursor += 1;
+          base.records[r.questionId] = applyAnswer(base.records[r.questionId], r.correct, r.answer, now, cursor);
           const day = base.daily[dateKey] ?? { answered: 0, correct: 0 };
           day.answered += 1;
           if (r.correct) day.correct += 1;

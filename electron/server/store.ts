@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Bank, BankMeta, BankProgress, DeviceInfo, Question, Settings } from '../../shared/types';
 import { makeSeedBank, SEED_BANK_ID } from '../../shared/seed';
 import { newId, gradeAnswer } from '../../shared/grade';
-import { applyAnswer, localDateKey } from '../../shared/mastery';
+import { applyAnswer, localDateKey, totalAttempts } from '../../shared/mastery';
 
 export interface StoredDevice extends DeviceInfo {
   tokenHash: string;
@@ -372,6 +372,7 @@ export class Store {
     const dateKey = localDateKey(now);
     const results: { questionId: string; correct: boolean }[] = [];
     const notFound: string[] = [];
+    let seq = totalAttempts(progress.records);
     for (const item of items) {
       const q = bank.questions.find((x) => x.id === item.questionId);
       if (!q) {
@@ -379,7 +380,8 @@ export class Store {
         continue;
       }
       const correct = item.selfCorrect === true ? true : gradeAnswer(q, item.answer);
-      progress.records[q.id] = applyAnswer(progress.records[q.id], correct, item.answer, now);
+      seq += 1;
+      progress.records[q.id] = applyAnswer(progress.records[q.id], correct, item.answer, now, seq);
       const day = progress.daily[dateKey] ?? { answered: 0, correct: 0 };
       day.answered += 1;
       if (correct) day.correct += 1;
