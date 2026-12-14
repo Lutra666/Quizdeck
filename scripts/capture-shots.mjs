@@ -69,7 +69,7 @@ async function clickByText(win, sel, text) {
 app.whenReady().then(async () => {
   try {
     // 1. 桌面：各主题刷题页
-    const themes = ['paper', 'dusk', 'mist', 'indigo', 'mint', 'graphite'];
+    const themes = ['qingkong', 'klein', 'obsidian', 'sky', 'mars', 'electric', 'cyan', 'burgundy', 'paper'];
     const w1 = await makeWindow('shot-themes', 1440, 920);
     await loadWithRetry(w1, BASE + '/');
     for (const t of themes) {
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     }
 
     // 2. 桌面：宣纸墨韵下各页面
-    await applyUi(w1, { theme: 'paper', fontScale: 1 });
+    await applyUi(w1, { theme: 'qingkong', fontScale: 1 });
     await clickByText(w1, 'aside button', '统计');
     await sleep(600);
     await capture(w1, 'desktop-stats.png');
@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
     );
     await loadWithRetry(w3, `${lan}?pair=${net.pairingCode}`);
     await sleep(800);
-    await applyUi(w3, { theme: 'paper', fontScale: 1 });
+    await applyUi(w3, { theme: 'qingkong', fontScale: 1 });
     await capture(w3, 'mobile-practice.png');
     await clickByText(w3, 'main button', '答题卡');
     await sleep(500);

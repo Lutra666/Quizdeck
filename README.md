@@ -2,17 +2,19 @@
 
 电脑端（Electron）作为主机负责题库存储、文档解析与局域网服务；手机浏览器扫码配对即用，无需安装 App。离线可用，所有数据保存在本机。
 
-界面采用「纸墨书房」风格：衬线题干、印章式标识、细线分隔的账本式统计条，**6 套主题**随手切换。
+界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体，9 套取自配色参考的主题色板随手切换。
 
-![桌面端 · 刷题（宣纸墨韵）](docs/screenshots/theme-paper.png)
+![桌面端 · 刷题（青空，默认主题）](docs/screenshots/theme-qingkong.png)
 
 ## 主题一览（设置 → 外观，点击即时切换）
 
-| 宣纸墨韵（默认） | 夜读墨蓝（深色） | 远山青 |
+| 青空（默认）<br>薄荷冰青 · 柔空蓝 · 深海夜蓝 | 克莱因蓝<br>克莱因蓝 · 凯丽黄 | 曜石警戒<br>冷银灰 · 曜石黑 · 警戒红 |
 |---|---|---|
-| ![paper](docs/screenshots/theme-paper.png) | ![dusk](docs/screenshots/theme-dusk.png) | ![mist](docs/screenshots/theme-mist.png) |
-| **靛蓝书卷** | **豆沙护眼** | **石墨夜（深色）** |
-| ![indigo](docs/screenshots/theme-indigo.png) | ![mint](docs/screenshots/theme-mint.png) | ![graphite](docs/screenshots/theme-graphite.png) |
+| ![qingkong](docs/screenshots/theme-qingkong.png) | ![klein](docs/screenshots/theme-klein.png) | ![obsidian](docs/screenshots/theme-obsidian.png) |
+| **天蓝**<br>青 · 高级黑 · 天蓝 | **马尔斯绿**<br>马尔斯绿 · 杏色 | **纸墨经典**<br>暖纸 · 墨色 · 松绿 |
+| ![sky](docs/screenshots/theme-sky.png) | ![mars](docs/screenshots/theme-mars.png) | ![paper](docs/screenshots/theme-paper.png) |
+| **电光蓝（深色）**<br>机甲灰 · 电光蓝 | **电光青（深色）**<br>石墨黑 · 深靛蓝 · 电光青 | **暗金勃艮第（深色）**<br>暗金 · 勃艮第红 · 岩石灰 |
+| ![electric](docs/screenshots/theme-electric.png) | ![cyan](docs/screenshots/theme-cyan.png) | ![burgundy](docs/screenshots/theme-burgundy.png) |
 
 | 桌面端 · 学习统计（含每日目标） | 桌面端 · 设置（主题 / 局域网 / AI / 备份） | 桌面端 · 导入文档 |
 |---|---|---|
@@ -69,9 +71,9 @@
 - 全量 JSON 备份 / 恢复；内置 30 题种子题库可恢复；`data.json` 原子写入 + 最近 10 份自动快照
 
 ### 外观与主题
-- 6 套内置主题（见上方一览），基于 CSS 变量实现，点击即切换并保存在本机；深色主题自动切换原生控件配色
+- 9 套内置主题（见上方一览）：青空（默认）/ 克莱因蓝 / 曜石警戒 / 天蓝 / 马尔斯绿 / 电光蓝 / 电光青 / 暗金勃艮第 / 纸墨经典；基于 CSS 变量实现，点击即切换并保存在本机，旧主题自动迁移
 - 字号三档（小 / 标准 / 大）全局生效
-- 排版：衬线字体呈现题干与标题，等宽字体呈现代码与公式，细线边框 + 纸张纹理背景
+- 排版：离线内嵌 Archivo（400–800）与 JetBrains Mono；题干、标题、统计大数字采用粗重无衬线 Display 排版，等宽字体呈现代码与公式，部分浅色主题带细网格纹理背景
 - 快捷键：`1–4` / `A–D` 选择选项，`←` / `→` 上一题 / 下一题，`Enter` 提交填空，`Esc` 关闭弹窗
 
 ### 电脑主机 + 手机局域网端
@@ -186,6 +188,12 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用
 
 ## 更新日志
+
+### v1.3.0
+- 主题色板按参考配色重构为 9 套：青空（默认）/ 克莱因蓝 / 曜石警戒 / 天蓝 / 马尔斯绿 / 电光蓝 / 电光青 / 暗金勃艮第 / 纸墨经典，旧主题 id 自动迁移
+- 离线内嵌 Archivo（400–800）与 JetBrains Mono 字体；标题、题干、统计数字改为粗重无衬线 Display 排版，字距收紧
+- 色块化细节：侧边导航反色块高亮、3px 下划线模式标签、移动端底部 3px 色条、配对页三色条、卡片圆角 0.9rem
+- 更新 9 套主题截图与 README / 使用说明
 
 ### v1.2.0
 - 复习调度升级为**按题数间隔**（不按自然日）：答对后隔 4 → 10 → 20 → 35 → 55 → 80 题逐级拉长；答错立即重置到期；未到期提前重做不升级
