@@ -212,8 +212,11 @@ export function QuestionCard({
             )}
           </div>
           {!isExam && answered && !correct && (
-            <div className="text-sm text-muted">
-              参考答案：<span className="font-mono text-ink">{(q.answer as string[] | null)?.join(' / ') ?? '-'}</span>
+            <div className="flex items-center gap-2 flex-wrap text-sm">
+              <span className="text-xs text-muted">参考答案</span>
+              <span className="font-mono font-semibold text-okink bg-oksoft border border-ok/45 rounded-md px-2 py-0.5 break-words">
+                {(q.answer as string[] | null)?.join(' / ') ?? '-'}
+              </span>
             </div>
           )}
         </div>
@@ -230,8 +233,8 @@ export function QuestionCard({
                   'opt w-full text-left flex items-start gap-3 rounded-lg border border-line px-3.5 py-3 text-[0.95rem] leading-relaxed cursor-pointer bg-surface',
                   st === 'idle' && 'hover:border-primary hover:bg-primarysoft/60',
                   st === 'selected' && '!border-primary bg-primarysoft shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_14%,transparent)]',
-                  st === 'correct' && '!border-ok bg-oksoft text-okink font-medium',
-                  st === 'wrong' && '!border-bad bg-badsoft text-badink',
+                  st === 'correct' && '!border-ok bg-oksoft text-okink font-semibold shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_16%,transparent)]',
+                  st === 'wrong' && '!border-bad/45 bg-badsoft/35 text-badink/75 opacity-60',
                   st === 'dim' && 'opacity-55 cursor-default',
                   !isExam && answered && 'cursor-default'
                 )}
@@ -243,7 +246,7 @@ export function QuestionCard({
                   className={cx(
                     'w-6 h-6 mt-0.5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 border transition-colors',
                     st === 'correct' && 'bg-ok text-[color:var(--on-primary)] border-ok animate-badge',
-                    st === 'wrong' && 'bg-bad text-[color:var(--on-primary)] border-bad animate-badge',
+                    st === 'wrong' && 'bg-bad/10 text-bad border-bad/50',
                     st === 'selected' && 'bg-primary text-[color:var(--on-primary)] border-primary',
                     st === 'idle' && 'bg-transparent border-linestrong text-muted',
                     st === 'dim' && 'bg-surface2 border-line text-muted'
@@ -254,6 +257,11 @@ export function QuestionCard({
                 <span className="flex-1 min-w-0 break-words">
                   <RichText text={opt} inline />
                 </span>
+                {!isExam && answered && st === 'correct' && (
+                  <span className="shrink-0 self-center rounded-full bg-ok text-[color:var(--on-primary)] px-2 py-0.5 text-[10px] font-bold tracking-wide animate-badge">
+                    正确答案
+                  </span>
+                )}
                 {q.type === 'multi' && !isExam && !answered && (st === 'selected' ? <Check className="w-4 h-4 text-primary mt-1" /> : null)}
               </button>
             );
@@ -273,19 +281,28 @@ export function QuestionCard({
         <>
           <div
             className={cx(
-              'mt-4 rounded-lg border px-4 py-3 text-sm animate-pop',
-              correct ? 'border-ok/40 bg-oksoft text-okink' : 'border-bad/40 bg-badsoft text-badink'
+              'mt-4 rounded-xl border px-4 py-3.5 text-sm animate-pop',
+              correct ? 'border-ok/45 bg-oksoft text-okink' : 'border-line bg-surface text-ink'
             )}
           >
-            <div className="flex items-center gap-1.5 font-semibold">
+            <div className={cx('flex items-center gap-1.5 font-semibold', !correct && 'text-bad')}>
               {correct ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
               {correct ? '回答正确' : '回答有误'}
             </div>
             {!correct && (
-              <div className="mt-1.5 leading-relaxed">
-                你的答案：{answerDisplay(q, chosen)}
-                <br />
-                正确答案：{correctDisplay(q)}
+              <div className="mt-2 space-y-2">
+                <div className="text-xs sm:text-[0.8rem] leading-relaxed text-badink/80 break-words">
+                  <span className="font-medium opacity-80">你的答案：</span>
+                  {answerDisplay(q, chosen)}
+                </div>
+                <div className="rounded-xl border border-ok/50 bg-oksoft px-3.5 py-3 text-okink shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_12%,transparent)]">
+                  <div className="flex items-center gap-1 text-[11px] font-bold tracking-wide opacity-85">
+                    <Check className="w-3.5 h-3.5" /> 正确答案
+                  </div>
+                  <div className="mt-1 text-[1.02rem] sm:text-[1.1rem] font-bold leading-relaxed break-words">
+                    {correctDisplay(q)}
+                  </div>
+                </div>
               </div>
             )}
             {!correct && q.type === 'fill' && onSelfEval && (
@@ -298,7 +315,12 @@ export function QuestionCard({
               if (!r) return null;
               const stage = r.stage ?? 0;
               return (
-                <div className="mt-2 pt-2 border-t border-current/15 text-xs opacity-85 flex items-center gap-1.5 flex-wrap">
+                <div
+                  className={cx(
+                    'mt-2.5 pt-2.5 border-t text-xs flex items-center gap-1.5 flex-wrap',
+                    correct ? 'border-current/15 opacity-85' : 'border-line text-muted'
+                  )}
+                >
                   <span className="font-semibold">题数间隔复习</span>
                   {r.lastCorrect === false ? (
                     <span>答错已重置：立即到期（进入错题本，智能复习优先回归）</span>

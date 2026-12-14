@@ -1034,10 +1034,16 @@ function ExamResultView({
                 <div className="text-sm font-medium leading-relaxed">
                   <RichText text={d.q.stem} />
                 </div>
-                <div className="text-xs text-muted mt-1.5 leading-relaxed">
-                  你的答案：<span className={d.correct ? 'text-okink' : 'text-badink'}>{answerDisplay(d.q, d.answer)}</span>
-                  <span className="mx-1.5">·</span>
-                  正确答案：<span className="text-okink">{correctDisplay(d.q)}</span>
+                <div className="text-xs text-muted mt-1.5 leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>
+                    你的答案：
+                    <span className={d.correct ? 'text-okink' : 'text-badink/75'}>
+                      {answerDisplay(d.q, d.answer)}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-baseline gap-1 rounded-md bg-oksoft text-okink border border-ok/40 px-1.5 py-0.5 font-semibold">
+                    正确答案：{correctDisplay(d.q)}
+                  </span>
                 </div>
                 {d.q.explanation && (
                   <div className="text-xs mt-2 rounded-lg bg-surface2 border border-line px-3 py-2 leading-relaxed">
@@ -1108,9 +1114,11 @@ function ReviewSummaryView({
                   <div className="text-sm font-medium leading-relaxed">
                     <RichText text={w.q.stem} />
                   </div>
-                  <div className="text-xs text-muted mt-1.5">
-                    {w.status === 'skipped' ? '未作答' : '答错'} · 正确答案：
-                    <span className="text-okink">{correctDisplay(w.q)}</span>
+                  <div className="text-xs text-muted mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span>{w.status === 'skipped' ? '未作答' : '答错'}</span>
+                    <span className="inline-flex items-baseline gap-1 rounded-md bg-oksoft text-okink border border-ok/40 px-1.5 py-0.5 font-semibold">
+                      正确答案：{correctDisplay(w.q)}
+                    </span>
                   </div>
                 </div>
               </div>
