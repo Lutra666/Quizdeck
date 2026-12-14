@@ -2,9 +2,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import * as httpRequest from 'node:http';
+import JSZip from 'jszip';
 import { startServer } from '../electron/server/app';
 import type { StartedServer } from '../electron/server/app';
+import { APP_VERSION, LIVE_UPDATE_MIN_SHELL } from '../shared/constants';
 
 const FIX = path.resolve(__dirname, '..', 'fixtures');
 let srv: StartedServer;
@@ -299,5 +302,88 @@ describe('服务端 API 集成', () => {
     expect(banks.data.banks.find((b: any) => b.id === 'builtin').questionCount).toBe(1);
     const bad = await j('POST', '/api/import/backup', { app: 'other' });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('前端热更新包 API（APK 热更新）', () => {
+  let srv2: StartedServer;
+  let tmp2 = '';
+  let rendererDir = '';
+  const b2 = () => `http://127.0.0.1:${srv2.port}`;
+  const lanIp = () => {
+    const ips = Object.values(os.networkInterfaces())
+      .flat()
+      .filter((a): a is os.NetworkInterfaceInfo => !!a && a.family === 'IPv4' && !a.internal)
+      .map((a) => a.address);
+    return ips[0] || '127.0.0.1';
+  };
+
+  beforeAll(async () => {
+    tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'quizdeck-bundle-'));
+    rendererDir = path.join(tmp2, 'renderer');
+    fs.mkdirSync(path.join(rendererDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(rendererDir, 'index.html'), '<!doctype html><title>QuizDeck 刷题舱</title><div id="root"></div>');
+    fs.writeFileSync(path.join(rendererDir, 'assets', 'app.js'), 'console.log("bundle-v1");');
+    fs.writeFileSync(path.join(rendererDir, 'assets', 'app.css'), 'body{color:red}');
+    srv2 = await startServer({ dataDir: path.join(tmp2, 'data'), rendererDir, port: 0 });
+  });
+
+  afterAll(async () => {
+    await srv2.close();
+    try {
+      fs.rmSync(tmp2, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  });
+
+  it('清单：返回版本、bundleId、sha256 校验和、大小与最低壳版本', async () => {
+    const res = await fetch(`${b2()}/api/app/bundle`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    const m = (await res.json()) as any;
+    expect(m.version).toBe(APP_VERSION);
+    expect(m.checksum).toMatch(/^[0-9a-f]{64}$/);
+    expect(m.bundleId).toBe(`${APP_VERSION}-${String(m.checksum).slice(0, 10)}`);
+    expect(m.size).toBeGreaterThan(0);
+    expect(m.minShell).toBe(LIVE_UPDATE_MIN_SHELL);
+    const m2 = (await (await fetch(`${b2()}/api/app/bundle`)).json()) as any;
+    expect(m2.bundleId).toBe(m.bundleId);
+  });
+
+  it('zip：sha256 与清单一致，需设备凭据，可用 ?token= 下载并解出前端文件', async () => {
+    const m = (await (await fetch(`${b2()}/api/app/bundle`)).json()) as any;
+    const noAuth = await lanRequest(srv2.port, { path: '/api/app/bundle.zip' });
+    expect(noAuth.status).toBe(401);
+
+    const net = (await (await fetch(`${b2()}/api/network`)).json()) as any;
+    const pairRes = await fetch(`${b2()}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: net.pairingCode }),
+    });
+    const { token } = (await pairRes.json()) as any;
+    expect(token).toBeTruthy();
+
+    const dl = await fetch(`http://${lanIp()}:${srv2.port}/api/app/bundle.zip?token=${token}`);
+    expect(dl.status).toBe(200);
+    expect(String(dl.headers.get('content-type'))).toContain('application/zip');
+    const buf = Buffer.from(await dl.arrayBuffer());
+    expect(buf.length).toBe(m.size);
+    expect(crypto.createHash('sha256').update(buf).digest('hex')).toBe(m.checksum);
+    const zip = await JSZip.loadAsync(buf);
+    const names = Object.keys(zip.files)
+      .filter((n) => !zip.files[n].dir)
+      .sort();
+    expect(names).toEqual(['assets/app.css', 'assets/app.js', 'index.html']);
+    expect(await zip.file('assets/app.js')!.async('string')).toBe('console.log("bundle-v1");');
+
+    const man = await lanRequest(srv2.port, { path: '/api/app/bundle', headers: { 'X-Device-Token': token } });
+    expect(man.status).toBe(200);
+  });
+
+  it('主机未配置前端构建目录时返回 503', async () => {
+    const r = await fetch(`${base}/api/app/bundle`);
+    expect(r.status).toBe(503);
   });
 });

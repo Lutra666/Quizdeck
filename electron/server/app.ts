@@ -5,12 +5,13 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import JSZip from 'jszip';
 import type { AddressInfo } from 'node:net';
 import { Store } from './store';
 import type { StoredDevice } from './store';
 import { parseUploadedFile, parseTextContent } from './parseFile';
 import { aiListModels, aiTestConnection } from './ai';
-import { APP_VERSION, DEFAULT_SERVER_PORT } from '../../shared/constants';
+import { APP_VERSION, DEFAULT_SERVER_PORT, LIVE_UPDATE_MIN_SHELL } from '../../shared/constants';
 import type { NetworkInfo, NetworkUrl, PublicSettings } from '../../shared/types';
 
 export interface ServerOptions {
@@ -389,6 +390,89 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
   app.post('/api/restore-builtin', localOnly, (_req, res) => {
     const bank = store.restoreBuiltin();
     res.json({ ok: true, id: bank.id, questionCount: bank.questions.length });
+  });
+
+  /* ---------- 前端热更新包（Android 壳从电脑主机同步最新 Web 资源） ---------- */
+
+  interface RendererBundle {
+    version: string;
+    bundleId: string;
+    checksum: string;
+    size: number;
+    minShell: string;
+    zip: Buffer;
+  }
+  const bundleDir = opts.rendererDir;
+  let bundleCache: Promise<RendererBundle> | null = null;
+
+  const listBundleFiles = (root: string): string[] => {
+    const out: string[] = [];
+    const walk = (dir: string, rel: string) => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      for (const ent of entries) {
+        const full = path.join(dir, ent.name);
+        const r = rel ? `${rel}/${ent.name}` : ent.name;
+        if (ent.isDirectory()) walk(full, r);
+        else if (ent.isFile()) out.push(r);
+      }
+    };
+    walk(root, '');
+    return out;
+  };
+
+  const getRendererBundle = (): Promise<RendererBundle> => {
+    if (!bundleCache) {
+      bundleCache = (async () => {
+        if (!bundleDir || !fs.existsSync(path.join(bundleDir, 'index.html'))) {
+          throw new Error('renderer_missing');
+        }
+        const zip = new JSZip();
+        for (const rel of listBundleFiles(bundleDir)) {
+          zip.file(rel, fs.readFileSync(path.join(bundleDir, rel)));
+        }
+        const buf = await zip.generateAsync({
+          type: 'nodebuffer',
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 },
+        });
+        const checksum = crypto.createHash('sha256').update(buf).digest('hex');
+        return {
+          version: APP_VERSION,
+          bundleId: `${APP_VERSION}-${checksum.slice(0, 10)}`,
+          checksum,
+          size: buf.length,
+          minShell: LIVE_UPDATE_MIN_SHELL,
+          zip: buf,
+        };
+      })();
+      bundleCache.catch(() => {
+        bundleCache = null;
+      });
+    }
+    return bundleCache;
+  };
+
+  app.get('/api/app/bundle', async (_req, res) => {
+    try {
+      const b = await getRendererBundle();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ version: b.version, bundleId: b.bundleId, checksum: b.checksum, size: b.size, minShell: b.minShell });
+    } catch {
+      res.status(503).json({ error: 'bundle_unavailable', message: '主机未找到前端构建产物，无法提供界面热更新' });
+    }
+  });
+
+  app.get('/api/app/bundle.zip', async (_req, res) => {
+    try {
+      const b = await getRendererBundle();
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Length', String(b.zip.length));
+      res.setHeader('Content-Disposition', `attachment; filename="quizdeck-bundle-${b.bundleId}.zip"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(b.zip);
+    } catch {
+      res.status(503).json({ error: 'bundle_unavailable', message: '主机未找到前端构建产物，无法提供界面热更新' });
+    }
   });
 
   /* ---------- SSE ---------- */
