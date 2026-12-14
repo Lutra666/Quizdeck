@@ -1,7 +1,7 @@
 {
   "name": "quizdeck",
   "productName": "QuizDeck",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "QuizDeck 刷题舱 — 本地离线题库与刷题软件（电脑主机 + 局域网手机端）",
   "author": "QuizDeck",
@@ -15,7 +15,9 @@
     "start": "electron .",
     "test": "vitest run",
     "fixtures": "node scripts/make-fixtures.mjs",
-    "package": "npm run build && electron-builder --win --x64"
+    "package": "npm run build && electron-builder --win --x64",
+    "android:sync": "npm run build:renderer && cap sync android",
+    "android:apk": "node scripts/build-apk.mjs"
   },
   "build": {
     "appId": "com.quizdeck.app",
