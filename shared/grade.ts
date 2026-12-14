@@ -56,3 +56,10 @@ export function newId(prefix = 'q'): string {
   if (c && typeof c.randomUUID === 'function') return `${prefix}_${c.randomUUID().slice(0, 8)}${Date.now().toString(36).slice(-4)}`;
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 }
+
+/** 题干归一化键：去掉空白与常见标点后小写，用于重复题检测 */
+export function stemKey(stem: string): string {
+  return String(stem ?? '')
+    .replace(/[\s，。、；：？！,.;:?!"'“”‘’（）()【】[\]]/g, '')
+    .toLowerCase();
+}

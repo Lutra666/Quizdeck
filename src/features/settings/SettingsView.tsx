@@ -21,6 +21,7 @@ import type { DeviceInfo, NetworkInfo } from '@shared/types';
 import { useApp } from '@/store';
 import { api, BACKUP_URL } from '@/api';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { THEMES } from '@/lib/themes';
 import { cx, Field, Toggle, Spinner } from '@/components/ui';
 
 export function SettingsView() {
@@ -269,7 +270,7 @@ export function SettingsView() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-bold">{isLocal ? '设置' : '我的'}</h1>
+        <h1 className="font-serif text-xl font-bold tracking-wide">{isLocal ? '设置' : '我的'}</h1>
         <p className="text-sm text-muted mt-0.5">
           {isLocal ? '外观、局域网连接、AI 解析与数据备份' : '连接状态与外观偏好'}
         </p>
@@ -320,20 +321,40 @@ export function SettingsView() {
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Palette className="w-4 h-4 text-primary" /> 外观
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-muted w-14">主题</span>
-          <div className="flex gap-1.5">
-            {(
-              [
-                ['auto', '跟随系统'],
-                ['light', '浅色'],
-                ['dark', '深色'],
-              ] as const
-            ).map(([val, label]) => (
-              <button key={val} className={cx('btn btn-sm', theme === val && 'btn-primary')} onClick={() => setTheme(val)}>
-                {label}
-              </button>
-            ))}
+        <div>
+          <div className="text-xs text-muted mb-2">主题（{THEMES.length} 套，点击即时切换，本机生效）</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {THEMES.map((t) => {
+              const active = theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTheme(t.id)}
+                  aria-pressed={active}
+                  className={cx(
+                    'text-left rounded-xl border p-2.5 transition-colors cursor-pointer',
+                    active ? 'border-primary bg-primarysoft' : 'border-line hover:border-primary/60 bg-surface'
+                  )}
+                >
+                  <div
+                    className="flex items-center gap-1.5 h-9 rounded-lg overflow-hidden border border-black/10 mb-2"
+                    style={{ background: t.swatch[0] }}
+                  >
+                    <div className="h-full w-5 shrink-0" style={{ background: t.swatch[1] }} />
+                    <div className="h-full flex-1 flex items-center px-1.5 gap-1">
+                      <span className="h-1.5 flex-1 rounded-full" style={{ background: t.swatch[2], opacity: 0.78 }} />
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ background: t.swatch[3] }} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-sm font-semibold">{t.name}</span>
+                    {active && <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />}
+                  </div>
+                  <div className="text-[11px] text-muted mt-0.5">{t.desc}</div>
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">

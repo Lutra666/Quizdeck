@@ -26,6 +26,7 @@ export interface StoreEvent {
 
 export const DEFAULT_SETTINGS: Settings = {
   serverName: 'QuizDeck 主机',
+  dailyGoal: 20,
   ai: { enabled: false, baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' },
 };
 
@@ -420,14 +421,34 @@ export class Store {
     return true;
   }
 
+  /** 今日全题库合计（用于每日目标） */
+  todayStats(now: number = Date.now()): { date: string; answered: number; correct: number; goal: number } {
+    const date = localDateKey(now);
+    let answered = 0;
+    let correct = 0;
+    for (const p of Object.values(this.data.progress)) {
+      const d = p?.daily?.[date];
+      if (d) {
+        answered += Number(d.answered) || 0;
+        correct += Number(d.correct) || 0;
+      }
+    }
+    return { date, answered, correct, goal: this.data.settings.dailyGoal || 20 };
+  }
+
   /* ---------- settings ---------- */
 
   updateSettings(patch: {
     serverName?: string;
+    dailyGoal?: number;
     ai?: Partial<Settings['ai']> & { clearKey?: boolean };
   }): Settings {
     if (typeof patch.serverName === 'string' && patch.serverName.trim()) {
       this.data.settings.serverName = patch.serverName.trim().slice(0, 40);
+    }
+    if (patch.dailyGoal !== undefined) {
+      const n = Math.round(Number(patch.dailyGoal));
+      if (Number.isFinite(n) && n >= 1) this.data.settings.dailyGoal = Math.min(1000, n);
     }
     if (patch.ai && typeof patch.ai === 'object') {
       const ai = this.data.settings.ai;

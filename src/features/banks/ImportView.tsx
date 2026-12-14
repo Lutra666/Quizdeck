@@ -13,9 +13,9 @@ import {
   RotateCcw,
   Info,
 } from 'lucide-react';
-import type { ParsedQuestion, Question, QuestionType } from '@shared/types';
+import type { Bank, ParsedQuestion, Question, QuestionType } from '@shared/types';
 import { TYPE_LABEL } from '@shared/constants';
-import { hasValidAnswer } from '@shared/grade';
+import { hasValidAnswer, stemKey } from '@shared/grade';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { RichText } from '@/lib/rich';
@@ -58,6 +58,8 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
   const [bankName, setBankName] = useState('');
   const [target, setTarget] = useState<'new' | 'append'>(presetBankId ? 'append' : 'new');
   const [appendId, setAppendId] = useState(presetBankId || '');
+  const [skipDup, setSkipDup] = useState(true);
+  const [targetBank, setTargetBank] = useState<Bank | null>(null);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -75,6 +77,26 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetBankId]);
+
+  // 追加模式下加载目标题库，用于重复题检测
+  useEffect(() => {
+    let cancelled = false;
+    if (target !== 'append' || !appendId) {
+      setTargetBank(null);
+      return;
+    }
+    api
+      .bank(appendId)
+      .then((b) => {
+        if (!cancelled) setTargetBank(b);
+      })
+      .catch(() => {
+        if (!cancelled) setTargetBank(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [target, appendId]);
 
   const finishParse = (qs: ParsedQuestion[], w: string[], srcs: string[], errs: string[], defaultName: string) => {
     setParsed(qs.map((q, i) => ({ ...q, number: i + 1 })));
@@ -151,8 +173,36 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
     return c;
   }, [parsed]);
   const issueCount = useMemo(() => parsed.filter((q) => q.issues.length > 0).length, [parsed]);
-  const validCount = useMemo(() => parsed.filter((q) => hasValidAnswer(q) && q.stem.trim()).length, [parsed]);
+  const validList = useMemo(() => parsed.filter((q) => hasValidAnswer(q) && q.stem.trim()), [parsed]);
+  const validCount = validList.length;
   const invalidCount = parsed.length - validCount;
+
+  /* 待入库题目：开启「跳过重复」时，去掉与目标题库重复（按题干归一化比对）以及本批次内重复的题 */
+  const saveable = useMemo<Question[]>(() => {
+    const targetKeys =
+      target === 'append' && skipDup && targetBank ? new Set(targetBank.questions.map((x) => stemKey(x.stem))) : null;
+    const seen = new Set<string>();
+    const out: Question[] = [];
+    for (const q of validList) {
+      const k = stemKey(q.stem);
+      if (targetKeys && k && targetKeys.has(k)) continue;
+      if (skipDup && k) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+      }
+      out.push({
+        id: q.id,
+        type: q.type,
+        stem: q.stem,
+        options: q.options,
+        answer: q.answer,
+        explanation: q.explanation,
+        tag: q.tag,
+      });
+    }
+    return out;
+  }, [validList, target, skipDup, targetBank]);
+  const dupCount = validCount - saveable.length;
 
   const shown = useMemo(() => {
     return parsed
@@ -176,19 +226,14 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
   };
 
   const handleSave = async () => {
-    const questions: Question[] = parsed
-      .filter((q) => hasValidAnswer(q) && q.stem.trim())
-      .map((q) => ({
-        id: q.id,
-        type: q.type,
-        stem: q.stem,
-        options: q.options,
-        answer: q.answer,
-        explanation: q.explanation,
-        tag: q.tag,
-      }));
+    const questions = saveable;
     if (!questions.length) {
-      toast('没有可保存的有效题目（需有题干和有效答案）', 'error');
+      toast(
+        parsed.length && invalidCount === 0
+          ? '所有题目都与目标题库重复或本批次重复，已全部跳过；如需保留请取消「跳过重复题」'
+          : '没有可保存的有效题目（需有题干和有效答案）',
+        'error'
+      );
       return;
     }
     const name = bankName.trim() || '导入题库';
@@ -225,7 +270,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
           </button>
         </div>
         <div>
-          <h1 className="text-xl font-bold">导入文档 · 自动识别题库</h1>
+          <h1 className="font-serif text-xl font-bold tracking-wide">导入文档 · 自动识别题库</h1>
           <p className="text-sm text-muted mt-0.5">
             上传 PDF / Word(.docx) / PPT(.pptx) / TXT / MD / CSV，电脑端自动切题、判断题型、提取答案与解析，校对后一键入库。
           </p>
@@ -372,7 +417,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold">解析结果校对</h1>
+          <h1 className="font-serif text-xl font-bold tracking-wide">解析结果校对</h1>
           <p className="text-sm text-muted mt-0.5">
             来源：{sources.join('、')} · 共识别 {parsed.length} 题，其中 {validCount} 题可直接入库
             {issueCount > 0 && <span className="text-warnink"> · {issueCount} 题需校对</span>}
@@ -451,7 +496,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
           </div>
         </div>
         {target === 'append' && (
-          <select className="input sm:!w-72" value={appendId} onChange={(e) => setAppendId(e.target.value)}>
+          <select name="append-target" className="input sm:!w-72" value={appendId} onChange={(e) => setAppendId(e.target.value)}>
             {banks.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}（{b.questionCount} 题）
@@ -459,17 +504,31 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
             ))}
           </select>
         )}
+        <label className="flex items-center gap-2 text-xs text-muted cursor-pointer select-none">
+          <input
+            type="checkbox"
+            name="skip-dup"
+            className="w-4 h-4 accent-[var(--primary)]"
+            checked={skipDup}
+            onChange={(e) => setSkipDup(e.target.checked)}
+          />
+          跳过重复题（按题干比对{target === 'append' ? '，含目标题库与本批次内重复' : '，含本批次内重复'}）
+        </label>
         <div className="flex flex-wrap items-center gap-3 justify-between">
-          <div className="text-xs text-muted leading-relaxed">
-            {invalidCount > 0 ? (
-              <span className="text-warnink">有 {invalidCount} 题缺少题干或有效答案，将被跳过；可点击题目「编辑」修正后保存。</span>
-            ) : (
-              <span>全部题目校验通过，可直接入库。</span>
+          <div className="text-xs text-muted leading-relaxed space-y-0.5">
+            {invalidCount > 0 && (
+              <div className="text-warnink">
+                有 {invalidCount} 题缺少题干或有效答案，将被跳过；可点击题目「编辑」修正后保存。
+              </div>
             )}
+            {dupCount > 0 && (
+              <div className="text-warnink">有 {dupCount} 题重复，将不重复入库（取消勾选「跳过重复题」可保留）。</div>
+            )}
+            {invalidCount === 0 && dupCount === 0 && <div>全部题目校验通过，可直接入库。</div>}
           </div>
-          <button className="btn btn-primary" onClick={() => void handleSave()} disabled={saving || validCount === 0}>
+          <button className="btn btn-primary" onClick={() => void handleSave()} disabled={saving || saveable.length === 0}>
             {saving ? <Spinner /> : <Save className="w-4 h-4" />}
-            {target === 'new' ? '保存并开始刷题' : '追加到所选题库'}（{validCount} 题）
+            {target === 'new' ? '保存并开始刷题' : '追加到所选题库'}（{saveable.length} 题）
           </button>
         </div>
       </div>

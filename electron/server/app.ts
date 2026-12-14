@@ -135,6 +135,7 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
     const s = store.data.settings;
     return {
       serverName: s.serverName,
+      dailyGoal: s.dailyGoal || 20,
       ai: { enabled: s.ai.enabled, baseUrl: s.ai.baseUrl, model: s.ai.model, hasKey: !!s.ai.apiKey },
     };
   };
@@ -324,8 +325,12 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
 
   app.put('/api/settings', localOnly, (req, res) => {
     const body = req.body || {};
-    store.updateSettings({ serverName: body.serverName, ai: body.ai });
+    store.updateSettings({ serverName: body.serverName, dailyGoal: body.dailyGoal, ai: body.ai });
     res.json(publicSettings());
+  });
+
+  app.get('/api/today', (_req, res) => {
+    res.json(store.todayStats());
   });
 
   app.post('/api/ai/test', localOnly, async (req, res) => {

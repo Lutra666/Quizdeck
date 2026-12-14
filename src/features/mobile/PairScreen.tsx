@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpenCheck, KeyRound, Wifi, ArrowRight, AlertCircle } from 'lucide-react';
+import { KeyRound, Wifi, ArrowRight, AlertCircle } from 'lucide-react';
 import { useApp } from '@/store';
 import { Spinner, cx } from '@/components/ui';
 
@@ -17,14 +17,12 @@ export function PairScreen() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10 bg-gradient-to-b from-bg to-primarysoft/60">
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-pop mb-3">
-            <BookOpenCheck className="w-8 h-8" />
-          </div>
-          <h1 className="text-xl font-bold">QuizDeck · 刷题舱</h1>
-          <p className="text-sm text-muted mt-1">连接到电脑端主机</p>
+          <div className="seal w-14 h-14 text-2xl mb-3">题</div>
+          <h1 className="font-serif text-2xl font-bold tracking-[0.18em] pl-[0.18em]">刷题舱</h1>
+          <p className="text-[11px] text-muted mt-1.5 tracking-[0.18em] uppercase">QuizDeck · 连接到电脑端主机</p>
         </div>
 
         <div className="card p-5 space-y-4">

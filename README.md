@@ -2,15 +2,25 @@
 
 电脑端（Electron）作为主机负责题库存储、文档解析与局域网服务；手机浏览器扫码配对即用，无需安装 App。离线可用，所有数据保存在本机。
 
-![桌面端 · 刷题（浅色）](docs/screenshots/desktop-practice-light.png)
+界面采用「纸墨书房」风格：衬线题干、印章式标识、细线分隔的账本式统计条，**6 套主题**随手切换。
 
-| 桌面端 · 刷题（深色） | 手机端 · 刷题 | 手机端 · 答题卡 |
-|---|---|---|
-| ![深色](docs/screenshots/desktop-practice-dark.png) | ![mobile](docs/screenshots/mobile-practice.png) | ![sheet](docs/screenshots/mobile-answersheet.png) |
+![桌面端 · 刷题（宣纸墨韵）](docs/screenshots/theme-paper.png)
 
-| 桌面端 · 学习统计 | 桌面端 · 题库 | 桌面端 · 导入文档 |
+## 主题一览（设置 → 外观，点击即时切换）
+
+| 宣纸墨韵（默认） | 夜读墨蓝（深色） | 远山青 |
 |---|---|---|
-| ![stats](docs/screenshots/desktop-stats.png) | ![banks](docs/screenshots/desktop-banks.png) | ![import](docs/screenshots/desktop-import.png) |
+| ![paper](docs/screenshots/theme-paper.png) | ![dusk](docs/screenshots/theme-dusk.png) | ![mist](docs/screenshots/theme-mist.png) |
+| **靛蓝书卷** | **豆沙护眼** | **石墨夜（深色）** |
+| ![indigo](docs/screenshots/theme-indigo.png) | ![mint](docs/screenshots/theme-mint.png) | ![graphite](docs/screenshots/theme-graphite.png) |
+
+| 桌面端 · 学习统计（含每日目标） | 桌面端 · 设置（主题 / 局域网 / AI / 备份） | 桌面端 · 导入文档 |
+|---|---|---|
+| ![stats](docs/screenshots/desktop-stats.png) | ![settings](docs/screenshots/desktop-settings-themes.png) | ![import](docs/screenshots/desktop-import.png) |
+
+| 手机端 · 刷题 | 手机端 · 答题卡 |
+|---|---|
+| ![mobile](docs/screenshots/mobile-practice.png) | ![sheet](docs/screenshots/mobile-answersheet.png) |
 
 ## 功能特性
 
@@ -25,7 +35,8 @@
   - 自动识别章节标题作为分类标签（`# 标题`、`一、xxx`、`第X章`、`分类：xxx`）
   - 文本编码自动识别（UTF-8 / UTF-16 / GB18030，Excel 导出的 GBK CSV/TXT 不乱码）
   - 质量检查（缺答案、选项不足、答案越界、疑似重复）→ 预览页按「需校对」筛选并就地编辑
-- 可选 **AI 解析**：在「设置 → AI 解析」填入任意 OpenAI 兼容接口（Base URL / API Key / 模型），导入时切换「AI 解析」；API Key 只保存在电脑端，不配置或调用失败自动回退本地规则。
+  - 入库时自动**跳过重复题**（与目标题库及本批次内按题干归一化比对，可取消勾选保留）
+- 可选 **AI 解析**：在「设置 → AI 解析」填入任意 OpenAI 兼容接口（Base URL / API Key / 模型），导入时切换「AI 解析」；按 ~6000 字符分块请求、解析 JSON 结果；API Key 只保存在电脑端，不配置或调用失败自动回退本地规则。
 - 解析结果可**新建题库**（默认以文件名命名）或**追加到已有题库**，入库后自动切换为当前题库。
 
 ### 刷题与学习闭环
@@ -39,18 +50,24 @@
 ### 多题库与数据
 - 多题库管理：新建 / 重命名 / 删除 / 切换当前题库 / 导出 CSV / 导出 JSON / 导入追加
 - 题目编辑器：四种题型、选项 A–F 增删、答案设置、分类标签
-- 学习统计：累计答题、正确率、覆盖率、已掌握、掌握度分布、各分类正确率、近 14 天做题量、高频错题
+- **导出错题 Anki**：题库详情页一键把错题导出为 Anki 卡片 CSV（正面问题 / 背面答案与解析 / 分类标签）
+- 学习统计：**每日目标**（默认 20 题/天，可在统计页修改，展示今日全题库合计进度与完成状态）、累计答题、正确率、覆盖率、已掌握、掌握度分布、各分类正确率、近 14 天做题量、高频错题
 - 全量 JSON 备份 / 恢复；内置 30 题种子题库可恢复；`data.json` 原子写入 + 最近 10 份自动快照
+
+### 外观与主题
+- 6 套内置主题（见上方一览），基于 CSS 变量实现，点击即切换并保存在本机；深色主题自动切换原生控件配色
+- 字号三档（小 / 标准 / 大）全局生效
+- 排版：衬线字体呈现题干与标题，等宽字体呈现代码与公式，细线边框 + 纸张纹理背景
+- 快捷键：`1–4` / `A–D` 选择选项，`←` / `→` 上一题 / 下一题，`Enter` 提交填空，`Esc` 关闭弹窗
 
 ### 电脑主机 + 手机局域网端
 - 电脑端主进程内嵌 HTTP 服务（默认端口 `47800`，被占用自动顺延），保存题库、解析文档都在电脑端完成
 - 手机与电脑同一 Wi-Fi：扫描电脑端「设置 → 局域网连接」二维码，或输入 6 位配对码，手机浏览器即开即用
 - 配对使用一次性配对码换取设备 Token（服务端只存 SHA-256），可随时在电脑端查看并**移除设备**
 - 多网卡时列出全部候选 IP 并推荐局域网网卡（自动过滤虚拟网卡）；内置防火墙 / AP 隔离排查提示
-- **移动端为瘦客户端**：可刷题、看统计与题库、切换题库、上传文档给电脑端解析入库；删除题库、修改题目、系统设置与备份仅电脑端可做（服务端强制校验）
+- **移动端为瘦客户端**：可刷题、看统计与题库、切换题库、查看每日目标、上传文档给电脑端解析入库；删除题库、修改题目、系统设置与备份仅电脑端可做（服务端强制校验）
 - 手机断线时答题记录进入本地队列，重连（SSE 恢复 / 定时重试）自动补传；电脑端与手机端状态通过 SSE 实时同步
-- 双端共用一套响应式界面：桌面侧边栏，移动端底部 Tab + 底部抽屉弹窗；主题（跟随系统/浅色/深色）与字号（小/标准/大）；快捷键 `1–4`/`A–D`、`←`/`→`、`Enter`、`Esc`
-- Electron 关闭窗口后最小化到系统托盘继续提供局域网服务（托盘右键退出）
+- 双端共用一套响应式界面：桌面侧边栏，移动端底部 Tab + 底部抽屉弹窗；Electron 关闭窗口后最小化到系统托盘继续提供局域网服务
 
 ## 架构
 
@@ -77,21 +94,23 @@ shared/                 前后端共用：类型、判分、掌握度、CSV、�
 electron/
   main.ts               Electron 主进程：窗口、托盘、启动内嵌服务
   server/
-    app.ts              Express 路由 / 鉴权 / 配对 / SSE
+    app.ts              Express 路由 / 鉴权 / 配对 / SSE / 今日目标
     store.ts            JSON 存储、进度、备份、快照
     parseFile.ts        PDF/DOCX/PPTX/TXT 文本提取
-    ai.ts               OpenAI 兼容调用
+    ai.ts               OpenAI 兼容调用（分块、JSON 抽取、连接测试）
     index.ts
 src/
   features/practice/    刷题、答题卡、考试、智能复习
   features/banks/       题库列表、题库详情、导入向导、题目编辑器
-  features/stats/       学习统计
-  features/settings/    设置（局域网配对二维码、设备管理、AI、备份）
+  features/stats/       学习统计、每日目标
+  features/settings/    设置（主题、局域网配对二维码、设备管理、AI、备份）
   features/mobile/      手机配对页
   components/ ui.tsx    通用 UI 组件
-  store.tsx             App 状态、SSE、离线队列
+  lib/themes.ts         6 套主题定义
+  index.css             主题 CSS 变量与组件样式
+  store.tsx             App 状态、SSE、离线队列、主题
   api.ts                API 客户端
-tests/                  解析引擎 / 判分 / CSV / 真实文档样张 / 服务端 API 集成测试
+tests/                  解析引擎 / 判分 / 掌握度 / CSV / AI(mock) / 样张 / 服务端 API 集成测试
 scripts/                样张生成、Electron 构建、截图采集、开发服务
 ```
 
@@ -125,9 +144,11 @@ npm run package        # 产物在 release/QuizDeck Setup x.y.z.exe 与 release/
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：解析引擎 18 例、判分、掌握度、CSV、样张解析、服务端 API 集成（共 58 例）
+npm test               # Vitest：73 个用例（解析引擎 18 / 判分 7 / 掌握度 6 / CSV 7 / AI mock 14 / 样张 10 / 服务端 11）
 npx tsc --noEmit       # 类型检查
 ```
+
+AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）：覆盖请求格式、长文本分块、代码围栏 JSON 抽取、401/500 处理、连接测试回退、AI 失败回退本地规则、服务端 `/api/parse-text` 联调。
 
 ## CSV 题库模板
 
@@ -149,6 +170,21 @@ npx tsc --noEmit       # 类型检查
 - 只有主动开启「AI 解析」并填写 API Key 时，才会将文档文本发送到你所配置的 AI 接口；Key 只存电脑端且不会回传给手机、不会写入备份文件
 - 手机端不存题目数据，仅保存设备 Token 与待同步队列
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用
+
+## 更新日志
+
+### v1.1.0
+- 界面改版为「纸墨书房」风格（去模板化）：衬线题干、印章式 Logo、下划线模式标签、细线分隔统计条、纸纹背景
+- 新增 6 套可切换主题：宣纸墨韵 / 远山青 / 靛蓝书卷 / 豆沙护眼 / 夜读墨蓝 / 石墨夜（旧版 light/dark/auto 设置自动迁移）
+- 新增「每日目标」：默认 20 题/天，统计页展示今日全题库合计进度、完成状态，电脑端可修改（`/api/today`）
+- 题库详情新增「导出错题 Anki」：错题一键导出为 Anki 卡片 CSV
+- 导入向导新增「跳过重复题」：追加/新建时按题干归一化比对目标题库与本批次重复并跳过（可取消）
+- 修复模拟考试多选题连续快速点选可能互相覆盖的问题（改为函数式状态更新）
+- 表单控件补充 name 属性，消除 Chrome 控制台可访问性提示
+- 新增 AI 解析链路的 mock 服务测试（14 例），测试总数 58 → 73
+
+### v1.0.0
+- 首个版本：Electron 桌面主机 + 手机局域网瘦客户端、文档自动识别题库（PDF/DOCX/PPTX/TXT/MD/CSV）、AI 解析（可选）、六种练习模式、智能复习、模拟考试、学习统计、深色模式、JSON 备份
 
 ## 已知限制
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeFill, gradeAnswer, hasValidAnswer } from '../shared/grade';
+import { normalizeFill, gradeAnswer, hasValidAnswer, stemKey } from '../shared/grade';
 import type { Question } from '../shared/types';
 
 const q = (p: Partial<Question>): Question => ({
@@ -47,6 +47,14 @@ describe('gradeAnswer', () => {
   });
   it('无答案的题一律判错', () => {
     expect(gradeAnswer(q({ answer: null }), 1)).toBe(false);
+  });
+});
+
+describe('stemKey', () => {
+  it('忽略空白与标点、大小写，用于重复题检测', () => {
+    expect(stemKey(' 如下 哪个是 Python 关键字？ ')).toBe(stemKey('如下哪个是python关键字'));
+    expect(stemKey('A. 选项（一），测试。')).toBe('a选项一测试');
+    expect(stemKey('完全不同')).not.toBe(stemKey('题干一样'));
   });
 });
 

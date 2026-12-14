@@ -145,6 +145,7 @@ export const api = {
     request<ParseResult>('POST', '/api/parse-text', { text, engine, fileName }),
 
   settings: () => request<PublicSettings>('GET', '/api/settings'),
+  today: () => request<{ date: string; answered: number; correct: number; goal: number }>('GET', '/api/today'),
   updateSettings: (patch: unknown) => request<PublicSettings>('PUT', '/api/settings', patch),
   testAi: (cfg: { baseUrl?: string; apiKey?: string; model?: string }) =>
     request<{ ok: boolean; message: string }>('POST', '/api/ai/test', cfg),

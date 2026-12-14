@@ -272,6 +272,16 @@ export function PracticeView() {
     setExam((prev) => (prev ? { ...prev, answers: { ...prev.answers, [question.id]: ans } } : prev));
   };
 
+  /* 多选题勾选/取消：函数式更新，连续快速点击不会互相覆盖 */
+  const handleExamToggle = (question: Question, idx: number) => {
+    setExam((prev) => {
+      if (!prev) return prev;
+      const curArr = Array.isArray(prev.answers[question.id]) ? (prev.answers[question.id] as number[]) : [];
+      const next = curArr.includes(idx) ? curArr.filter((x) => x !== idx) : [...curArr, idx].sort((a, b) => a - b);
+      return { ...prev, answers: { ...prev.answers, [question.id]: next } };
+    });
+  };
+
   /* ---------- 模拟考试 ---------- */
 
   const startExam = (count: number) => {
@@ -410,9 +420,7 @@ export function PracticeView() {
       if (mode === 'exam') {
         if (idx >= cur.options.length) return;
         if (cur.type === 'multi') {
-          const curArr = Array.isArray(exam?.answers[cur.id]) ? (exam!.answers[cur.id] as number[]) : [];
-          const next = curArr.includes(idx) ? curArr.filter((x) => x !== idx) : [...curArr, idx].sort((a, b) => a - b);
-          handleExamChange(cur, next);
+          handleExamToggle(cur, idx);
         } else if (cur.type === 'single' || cur.type === 'judge') {
           handleExamChange(cur, idx);
         }
@@ -520,34 +528,46 @@ export function PracticeView() {
 
   return (
     <div className="space-y-3.5">
-      {/* 模式切换 */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5">
-        {MODE_ORDER.map((m) => (
-          <button
-            key={m}
-            onClick={() => enterMode(m)}
-            className={cx('btn shrink-0 !px-3 !py-2', mode === m && 'btn-primary')}
-          >
-            {MODE_ICONS[m]}
-            {MODE_LABEL[m]}
-            {m === 'wrong' && (
-              <span className={cx('chip !px-1.5 !py-0 tabular-nums', mode === m ? 'bg-white/20 text-white' : 'bg-badsoft text-badink')}>
-                {wrongCount}
-              </span>
-            )}
-            {m === 'fav' && (
-              <span className={cx('chip !px-1.5 !py-0 tabular-nums', mode === m ? 'bg-white/20 text-white' : 'bg-surface2 text-muted')}>
-                {favCount}
-              </span>
-            )}
-          </button>
-        ))}
+      {/* 模式切换：下划线标签页 */}
+      <div className="flex items-center gap-0.5 overflow-x-auto border-b border-line -mx-1 px-1">
+        {MODE_ORDER.map((m) => {
+          const active = mode === m;
+          return (
+            <button
+              key={m}
+              onClick={() => enterMode(m)}
+              className={cx(
+                'shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 -mb-px border-b-2 text-sm transition-colors cursor-pointer whitespace-nowrap',
+                active
+                  ? 'border-primary text-ink font-semibold'
+                  : 'border-transparent text-muted hover:text-ink'
+              )}
+            >
+              {MODE_ICONS[m]}
+              {MODE_LABEL[m]}
+              {m === 'wrong' && (
+                <span
+                  className={cx(
+                    'text-[11px] tabular-nums px-1.5 rounded-full leading-5',
+                    wrongCount ? 'bg-badsoft text-badink' : 'text-muted'
+                  )}
+                >
+                  {wrongCount}
+                </span>
+              )}
+              {m === 'fav' && (
+                <span className="text-[11px] tabular-nums px-1.5 rounded-full leading-5 text-muted">{favCount}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* 筛选行 */}
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className="flex items-center gap-2">
           <select
+            name="tag-filter"
             value={tag}
             disabled={mode === 'review' || mode === 'exam'}
             onChange={(e) => changeTag(e.target.value)}
@@ -599,25 +619,32 @@ export function PracticeView() {
         </div>
       )}
 
-      {/* 统计条 */}
+      {/* 统计条：单卡细线分隔 */}
       {!inExamRunning && !showExamResult && !showReviewSummary && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="card !rounded-xl px-3 py-2.5 text-center">
-            <div className="text-lg font-bold text-primary tabular-nums">{stats.total}</div>
-            <div className="text-[11px] text-muted">当前题数</div>
-          </div>
-          <div className="card !rounded-xl px-3 py-2.5 text-center">
-            <div className="text-lg font-bold tabular-nums">{stats.done}</div>
-            <div className="text-[11px] text-muted">已做</div>
-          </div>
-          <div className="card !rounded-xl px-3 py-2.5 text-center">
-            <div className="text-lg font-bold tabular-nums">{stats.acc}%</div>
-            <div className="text-[11px] text-muted">正确率</div>
-          </div>
-          <div className="card !rounded-xl px-3 py-2.5 text-center">
-            <div className={cx('text-lg font-bold tabular-nums', stats.wrong > 0 && 'text-bad')}>{stats.wrong}</div>
-            <div className="text-[11px] text-muted">{mode === 'review' ? '本轮未对' : '错题'}</div>
-          </div>
+        <div className="card grid grid-cols-2 sm:grid-cols-4 overflow-hidden">
+          {[
+            { label: '当前题数', value: String(stats.total), cls: '' },
+            { label: '已做', value: String(stats.done), cls: '' },
+            { label: '正确率', value: `${stats.acc}%`, cls: 'text-primaryink' },
+            {
+              label: mode === 'review' ? '本轮未对' : '错题',
+              value: String(stats.wrong),
+              cls: stats.wrong > 0 ? 'text-bad' : '',
+            },
+          ].map((s, i) => (
+            <div
+              key={s.label}
+              className={cx(
+                'px-3 py-3 text-center',
+                (i === 1 || i === 3) && 'border-l border-line',
+                i === 2 && 'sm:border-l sm:border-line',
+                i >= 2 && 'border-t sm:border-t-0 border-line'
+              )}
+            >
+              <div className={cx('font-serif text-[1.35rem] font-bold tabular-nums leading-none', s.cls)}>{s.value}</div>
+              <div className="text-[11px] text-muted mt-1.5">{s.label}</div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -663,6 +690,7 @@ export function PracticeView() {
             isExam={mode === 'exam'}
             examAnswer={exam?.answers[q.id]}
             onExamChange={(ans) => handleExamChange(q, ans)}
+            onExamToggle={(idx) => handleExamToggle(q, idx)}
             onSubmit={(ans) => void handleAnswer(q, ans)}
             onRedo={() => handleRedo(q)}
             onToggleFav={() => void toggleFav(q.id)}
@@ -850,12 +878,12 @@ function ExamResultView({
     <div className="card p-4 sm:p-7">
       <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
         <ProgressRing value={result.score} size={148} stroke={12} color={result.score >= 60 ? 'var(--ok)' : 'var(--bad)'}>
-          <div className="text-3xl font-extrabold tabular-nums">{result.score}</div>
+          <div className="font-serif text-3xl font-extrabold tabular-nums">{result.score}</div>
           <div className="text-[11px] text-muted">得分（百分制）</div>
         </ProgressRing>
         <div className="flex-1 w-full">
           <div className="flex items-center gap-2 text-lg font-bold mb-1">
-            <Trophy className="w-5 h-5 text-amber-500" />
+            <Trophy className="w-5 h-5 text-warn" />
             模拟考试完成{result.auto ? '（时间到自动交卷）' : ''}
           </div>
           <div className="grid grid-cols-3 gap-2 mt-3">
@@ -928,7 +956,7 @@ function ReviewSummaryView({
     <div className="card p-4 sm:p-7">
       <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
         <ProgressRing value={acc} size={140} stroke={12} color={acc >= 60 ? 'var(--ok)' : 'var(--warn)'}>
-          <div className="text-2xl font-extrabold tabular-nums">
+          <div className="font-serif text-2xl font-extrabold tabular-nums">
             {summary.correct}/{summary.total}
           </div>
           <div className="text-[11px] text-muted">本轮答对</div>

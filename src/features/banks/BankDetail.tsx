@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2, Download } from 'lucide-react';
 import type { Bank, ParsedQuestion, Question, QuestionType } from '@shared/types';
 import { TYPE_LABEL } from '@shared/constants';
+import { questionsToAnkiCSV } from '@shared/csv';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { RichText } from '@/lib/rich';
-import { formatRelative } from '@/lib/format';
+import { formatRelative, downloadText } from '@/lib/format';
 import { EmptyState, Spinner, cx } from '@/components/ui';
 import { QuestionEditor } from './QuestionEditor';
 import { correctDisplay } from '@/features/practice/QuestionCard';
@@ -89,6 +90,22 @@ export function BankDetail({ id }: { id: string }) {
     toast(exists ? '题目已更新' : '题目已添加', 'ok');
   };
 
+  const exportAnki = async () => {
+    if (!detail) return;
+    try {
+      const prog = await api.progress(detail.id);
+      const wrong = detail.questions.filter((q) => prog.records[q.id]?.lastCorrect === false);
+      if (!wrong.length) {
+        toast('当前题库暂无错题，先去做题吧', 'info');
+        return;
+      }
+      downloadText(`错题_Anki_${detail.name}.csv`, questionsToAnkiCSV(wrong));
+      toast(`已导出 ${wrong.length} 道错题（Anki 卡片 CSV）`, 'ok');
+    } catch (e) {
+      toast((e as Error).message || '导出失败', 'error');
+    }
+  };
+
   const handleDelete = async (q: Question) => {
     if (!detail) return;
     const ok = await confirm({
@@ -145,7 +162,7 @@ export function BankDetail({ id }: { id: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold break-all">{detail.name}</h1>
+            <h1 className="font-serif text-xl font-bold break-all tracking-wide">{detail.name}</h1>
             {detail.builtin && <span className="chip bg-primarysoft text-primaryink">内置</span>}
             {active && (
               <span className="chip bg-oksoft text-okink inline-flex items-center gap-1">
@@ -185,6 +202,9 @@ export function BankDetail({ id }: { id: string }) {
           <button className="btn btn-sm" onClick={() => navigate('import', detail.id)}>
             <FileUp className="w-3.5 h-3.5" /> 导入追加
           </button>
+          <button className="btn btn-sm" onClick={() => void exportAnki()} title="把该题库的错题导出为 Anki 卡片 CSV（正面问题 / 背面答案与解析 / 分类标签）">
+            <Download className="w-3.5 h-3.5" /> 导出错题 Anki
+          </button>
         </div>
       </div>
 
@@ -193,19 +213,20 @@ export function BankDetail({ id }: { id: string }) {
           <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             className="input !pl-9 !py-2"
+            name="question-search"
             placeholder="搜索题干 / 选项 / 解析…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <select className="input !w-auto !py-2 text-sm" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'all' | QuestionType)}>
+        <select name="type-filter" className="input !w-auto !py-2 text-sm" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'all' | QuestionType)}>
           {TYPE_FILTERS.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
           ))}
         </select>
-        <select className="input !w-auto !py-2 text-sm" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
+        <select className="input !w-auto !py-2 text-sm" name="tag-filter" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
           <option value="ALL">全部分类</option>
           {tags.map((t) => (
             <option key={t} value={t}>

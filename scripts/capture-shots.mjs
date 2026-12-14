@@ -1,6 +1,6 @@
-// 用 Electron 离屏窗口为 README 截取真实界面截图
+// 用 Electron 离屏窗口为 README 截取真实界面截图（多主题）
 // 运行： electron scripts/capture-shots.mjs （需先启动 dev-server 于 127.0.0.1:47800）
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,7 +11,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 app.on('window-all-closed', () => {
-  /* 截图脚本中阻止“关闭全部窗口即退出” */ 
+  /* 截图脚本中阻止“关闭全部窗口即退出” */
 });
 
 async function makeWindow(partition, width, height, ua) {
@@ -27,13 +27,13 @@ async function makeWindow(partition, width, height, ua) {
 }
 
 async function capture(win, name) {
-  await sleep(600);
+  await sleep(550);
   const img = await win.webContents.capturePage();
   fs.writeFileSync(path.join(OUT, name), img.toPNG());
   console.log('saved', name);
 }
 
-async function loadAndPrep(win, url, ui) {
+async function loadWithRetry(win, url) {
   let lastErr = null;
   for (let i = 0; i < 4; i++) {
     try {
@@ -46,13 +46,14 @@ async function loadAndPrep(win, url, ui) {
     }
   }
   if (lastErr) throw lastErr;
-  await sleep(1500);
-  if (ui) {
-    await win.webContents.executeJavaScript(
-      `localStorage.setItem('quizdeck_ui_v1', JSON.stringify(${JSON.stringify(ui)})); location.reload();`
-    );
-    await sleep(2000);
-  }
+  await sleep(1400);
+}
+
+async function applyUi(win, ui) {
+  await win.webContents.executeJavaScript(
+    `localStorage.setItem('quizdeck_ui_v1', JSON.stringify(${JSON.stringify(ui)})); location.reload();`
+  );
+  await sleep(1900);
 }
 
 async function clickByText(win, sel, text) {
@@ -67,46 +68,53 @@ async function clickByText(win, sel, text) {
 
 app.whenReady().then(async () => {
   try {
-    // 1. 桌面 · 深色刷题页
-    const w1 = await makeWindow('shot-d1', 1440, 920);
-    await loadAndPrep(w1, BASE + '/', { theme: 'dark', fontScale: 1 });
-    await capture(w1, 'desktop-practice-dark.png');
+    // 1. 桌面：各主题刷题页
+    const themes = ['paper', 'dusk', 'mist', 'indigo', 'mint', 'graphite'];
+    const w1 = await makeWindow('shot-themes', 1440, 920);
+    await loadWithRetry(w1, BASE + '/');
+    for (const t of themes) {
+      await applyUi(w1, { theme: t, fontScale: 1 });
+      await capture(w1, `theme-${t}.png`);
+    }
 
-    // 2. 桌面 · 统计页
+    // 2. 桌面：宣纸墨韵下各页面
+    await applyUi(w1, { theme: 'paper', fontScale: 1 });
     await clickByText(w1, 'aside button', '统计');
     await sleep(600);
     await capture(w1, 'desktop-stats.png');
-    w1.destroy();
-    await sleep(800);
-
-    // 3. 桌面 · 浅色刷题页
-    const w2 = await makeWindow('shot-d2', 1440, 920);
-    await sleep(300);
-    await loadAndPrep(w2, BASE + '/', { theme: 'light', fontScale: 1 });
-    await capture(w2, 'desktop-practice-light.png');
-
-    // 4. 桌面 · 题库页 → 导入页
-    await clickByText(w2, 'aside button', '题库');
-    await capture(w2, 'desktop-banks.png');
-    await clickByText(w2, 'main button', '导入文档');
+    await clickByText(w1, 'aside button', '题库');
     await sleep(500);
-    await capture(w2, 'desktop-import.png');
-    w2.destroy();
-    await sleep(800);
+    await capture(w1, 'desktop-banks.png');
+    await clickByText(w1, 'main button', '导入文档');
+    await sleep(500);
+    await capture(w1, 'desktop-import.png');
+    await clickByText(w1, 'aside button', '设置');
+    // 等待局域网信息加载完成，并多截一帧确保隐藏窗口完成重绘
+    for (let i = 0; i < 20; i++) {
+      const ready = await w1.webContents.executeJavaScript(
+        `!!document.querySelector('main') && document.querySelector('main').innerText.includes('局域网访问地址')`
+      );
+      if (ready) break;
+      await sleep(300);
+    }
+    await sleep(500);
+    await w1.webContents.capturePage();
+    await capture(w1, 'desktop-settings-themes.png');
+    w1.destroy();
+    await sleep(700);
 
-    // 5. 手机端（局域网远程客户端）· 刷题页与答题卡
+    // 3. 手机端（局域网远程客户端）
     const net = await fetch(BASE + '/api/network').then((r) => r.json());
     const lan = (net.urls.find((u) => u.recommended) || net.urls[0]).url;
     const w3 = await makeWindow(
-      'shot-m1',
+      'shot-mobile-' + Date.now(),
       390,
       844,
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
     );
-    await w3.loadURL(`${lan}?pair=${net.pairingCode}`);
-    await sleep(2200);
-    await w3.webContents.executeJavaScript(`localStorage.setItem('quizdeck_ui_v1', JSON.stringify({theme:'dark', fontScale:1})); location.reload();`);
-    await sleep(2200);
+    await loadWithRetry(w3, `${lan}?pair=${net.pairingCode}`);
+    await sleep(800);
+    await applyUi(w3, { theme: 'paper', fontScale: 1 });
     await capture(w3, 'mobile-practice.png');
     await clickByText(w3, 'main button', '答题卡');
     await sleep(500);

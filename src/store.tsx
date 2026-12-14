@@ -5,6 +5,7 @@ import { applyAnswer, localDateKey } from '@shared/mastery';
 import { api, ApiError, getToken, setToken } from './api';
 import { enqueueOp, flushOps, queueSize } from './lib/offline';
 import type { PendingOp } from './lib/offline';
+import { DEFAULT_THEME, getTheme, migrateThemeId } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
 export type ToastKind = 'info' | 'ok' | 'error';
@@ -53,8 +54,8 @@ interface AppContextValue {
   submitAnswers: (items: { questionId: string; answer: unknown; selfCorrect?: boolean }[]) => Promise<{ questionId: string; correct: boolean }[]>;
   toggleFav: (questionId: string) => Promise<void>;
 
-  theme: 'auto' | 'light' | 'dark';
-  setTheme: (t: 'auto' | 'light' | 'dark') => void;
+  theme: string;
+  setTheme: (t: string) => void;
   fontScale: 0 | 1 | 2;
   setFontScale: (n: 0 | 1 | 2) => void;
 
@@ -83,20 +84,20 @@ export function useApp(): AppContextValue {
 const ACTIVE_BANK_KEY = 'quizdeck_active_bank_v1';
 const UI_KEY = 'quizdeck_ui_v1';
 
-function loadUi(): { theme: 'auto' | 'light' | 'dark'; fontScale: 0 | 1 | 2 } {
+function loadUi(): { theme: string; fontScale: 0 | 1 | 2 } {
   try {
     const raw = localStorage.getItem(UI_KEY);
     if (raw) {
       const d = JSON.parse(raw) as { theme?: string; fontScale?: number };
       return {
-        theme: d.theme === 'light' || d.theme === 'dark' ? d.theme : 'auto',
+        theme: migrateThemeId(d.theme),
         fontScale: d.fontScale === 0 || d.fontScale === 2 ? d.fontScale : 1,
       };
     }
   } catch {
     /* ignore */
   }
-  return { theme: 'auto', fontScale: 1 };
+  return { theme: DEFAULT_THEME, fontScale: 1 };
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -117,7 +118,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<ViewName>('practice');
   const [viewParam, setViewParam] = useState<string | null>(null);
 
-  const [theme, setThemeState] = useState<'auto' | 'light' | 'dark'>(initialUi.theme);
+  const [theme, setThemeState] = useState<string>(initialUi.theme);
   const [fontScale, setFontScaleState] = useState<0 | 1 | 2>(initialUi.fontScale);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -549,25 +550,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   /* ---------- theme / font ---------- */
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const dark = theme === 'dark' || (theme === 'auto' && mq.matches);
-      document.documentElement.classList.toggle('dark', dark);
-    };
-    apply();
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
+    const def = getTheme(theme);
+    document.documentElement.setAttribute('data-theme', def.id);
+    document.documentElement.classList.toggle('dark', def.dark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', def.swatch[0]);
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-fs', String(fontScale));
   }, [fontScale]);
 
-  const setTheme = useCallback((t: 'auto' | 'light' | 'dark') => {
-    setThemeState(t);
+  const setTheme = useCallback((t: string) => {
+    const id = migrateThemeId(t);
+    setThemeState(id);
     try {
       const d = loadUi();
-      localStorage.setItem(UI_KEY, JSON.stringify({ ...d, theme: t }));
+      localStorage.setItem(UI_KEY, JSON.stringify({ ...d, theme: id }));
     } catch {
       /* ignore */
     }

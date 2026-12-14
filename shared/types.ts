@@ -61,6 +61,7 @@ export interface AiSettings {
 
 export interface Settings {
   serverName: string;
+  dailyGoal: number;
   ai: AiSettings;
 }
 
@@ -116,7 +117,15 @@ export interface NetworkInfo {
 
 export interface PublicSettings {
   serverName: string;
+  dailyGoal: number;
   ai: { enabled: boolean; baseUrl: string; model: string; hasKey: boolean };
+}
+
+export interface TodayStats {
+  date: string;
+  answered: number;
+  correct: number;
+  goal: number;
 }
 
 export interface BackupFile {

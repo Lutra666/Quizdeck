@@ -54,6 +54,7 @@ export interface QuestionCardProps {
   isExam: boolean;
   examAnswer: unknown;
   onExamChange: (ans: unknown) => void;
+  onExamToggle?: (idx: number) => void;
   onSubmit: (answer: unknown) => void;
   onRedo: () => void;
   onToggleFav: () => void;
@@ -72,6 +73,7 @@ export function QuestionCard({
   isExam,
   examAnswer,
   onExamChange,
+  onExamToggle,
   onSubmit,
   onRedo,
   onToggleFav,
@@ -109,8 +111,12 @@ export function QuestionCard({
   const handleOptionClick = (i: number) => {
     if (isExam) {
       if (q.type === 'multi') {
-        const next = examMulti.includes(i) ? examMulti.filter((x) => x !== i) : [...examMulti, i].sort((a, b) => a - b);
-        onExamChange(next);
+        if (onExamToggle) {
+          onExamToggle(i);
+        } else {
+          const next = examMulti.includes(i) ? examMulti.filter((x) => x !== i) : [...examMulti, i].sort((a, b) => a - b);
+          onExamChange(next);
+        }
       } else {
         onExamChange(i);
       }
@@ -151,7 +157,7 @@ export function QuestionCard({
         </div>
         {!isExam && (
           <button
-            className={cx('btn btn-sm shrink-0', fav && '!text-amber-600 !border-amber-400/70 !bg-amber-50 dark:!bg-amber-400/10 dark:!text-amber-300')}
+            className={cx('btn btn-sm shrink-0', fav && '!text-warnink !border-warn/60 !bg-warnsoft')}
             onClick={onToggleFav}
             title="收藏本题"
           >
@@ -161,7 +167,7 @@ export function QuestionCard({
         )}
       </div>
 
-      <div className="text-[1.05rem] sm:text-lg font-semibold leading-relaxed mb-4">
+      <div className="font-serif text-[1.1rem] sm:text-[1.22rem] font-semibold leading-relaxed mb-4 tracking-[0.01em]">
         <RichText text={q.stem} />
       </div>
 
@@ -208,12 +214,12 @@ export function QuestionCard({
                 key={i}
                 type="button"
                 className={cx(
-                  'opt w-full text-left flex items-start gap-3 rounded-xl border-[1.5px] px-3.5 py-3 text-[0.95rem] leading-relaxed transition-colors cursor-pointer bg-surface',
-                  st === 'idle' && 'border-line hover:border-primary hover:bg-primarysoft',
-                  st === 'selected' && 'border-primary bg-primarysoft',
-                  st === 'correct' && 'border-ok bg-oksoft text-okink font-medium',
-                  st === 'wrong' && 'border-bad bg-badsoft text-badink',
-                  st === 'dim' && 'border-line opacity-55 cursor-default',
+                  'opt w-full text-left flex items-start gap-3 rounded-lg border border-line px-3.5 py-3 text-[0.95rem] leading-relaxed transition-colors cursor-pointer bg-surface',
+                  st === 'idle' && 'hover:border-primary hover:bg-primarysoft/60',
+                  st === 'selected' && '!border-primary bg-primarysoft',
+                  st === 'correct' && '!border-ok bg-oksoft text-okink font-medium',
+                  st === 'wrong' && '!border-bad bg-badsoft text-badink',
+                  st === 'dim' && 'opacity-55 cursor-default',
                   !isExam && answered && 'cursor-default'
                 )}
                 onClick={() => handleOptionClick(i)}
@@ -221,11 +227,12 @@ export function QuestionCard({
               >
                 <span
                   className={cx(
-                    'w-6 h-6 mt-0.5 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 border',
-                    st === 'correct' && 'bg-ok text-white border-ok',
-                    st === 'wrong' && 'bg-bad text-white border-bad',
-                    st === 'selected' && 'bg-primary text-white border-primary',
-                    (st === 'idle' || st === 'dim') && 'bg-surface2 border-line text-muted'
+                    'w-6 h-6 mt-0.5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 border',
+                    st === 'correct' && 'bg-ok text-[color:var(--on-primary)] border-ok',
+                    st === 'wrong' && 'bg-bad text-[color:var(--on-primary)] border-bad',
+                    st === 'selected' && 'bg-primary text-[color:var(--on-primary)] border-primary',
+                    st === 'idle' && 'bg-transparent border-linestrong text-muted',
+                    st === 'dim' && 'bg-surface2 border-line text-muted'
                   )}
                 >
                   {st === 'correct' ? <Check className="w-3.5 h-3.5" /> : st === 'wrong' ? <X className="w-3.5 h-3.5" /> : LETTERS[i]}
@@ -252,7 +259,7 @@ export function QuestionCard({
         <>
           <div
             className={cx(
-              'mt-4 rounded-xl border px-4 py-3 text-sm',
+              'mt-4 rounded-lg border px-4 py-3 text-sm',
               correct ? 'border-ok/40 bg-oksoft text-okink' : 'border-bad/40 bg-badsoft text-badink'
             )}
           >
@@ -273,7 +280,7 @@ export function QuestionCard({
               </button>
             )}
           </div>
-          <div className="mt-3 rounded-xl bg-surface2 border border-line px-4 py-3">
+          <div className="mt-3 rounded-lg bg-surface2 border border-line px-4 py-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-muted mb-1">
               <Lightbulb className="w-3.5 h-3.5" /> 解析
             </div>

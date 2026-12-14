@@ -4,7 +4,6 @@ import {
   Library,
   BarChart3,
   Settings as SettingsIcon,
-  BookOpenCheck,
   WifiOff,
   RefreshCw,
   CheckCircle2,
@@ -71,10 +70,7 @@ function ConfirmHost() {
             {opts.cancelText || '取消'}
           </button>
           <button
-            className={cx(
-              'btn',
-              opts.danger ? '!bg-bad !text-white !border-bad hover:!bg-bad/90 hover:!text-white' : 'btn-primary'
-            )}
+            className={cx('btn', opts.danger ? 'btn-danger-solid' : 'btn-primary')}
             onClick={() => closeConfirm(true)}
           >
             {opts.confirmText || '确认'}
@@ -90,11 +86,10 @@ function ConfirmHost() {
 function BootSplash() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-muted">
-      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-pop">
-        <BookOpenCheck className="w-7 h-7" />
-      </div>
+      <div className="seal w-14 h-14 text-2xl">题</div>
+      <div className="font-serif text-lg font-bold text-ink tracking-[0.2em] pl-[0.2em]">刷题舱</div>
       <div className="flex items-center gap-2 text-sm">
-        <Spinner /> 正在启动刷题舱…
+        <Spinner /> 正在启动…
       </div>
     </div>
   );
@@ -146,6 +141,7 @@ function MainLayout() {
 
   const bankSelect = (
     <select
+      name="bank-switch"
       className="input !py-1.5 !px-2 text-xs"
       value={activeBankId}
       onChange={(e) => setActiveBank(e.target.value)}
@@ -163,14 +159,12 @@ function MainLayout() {
   return (
     <div className="min-h-screen">
       {/* 桌面侧边栏 */}
-      <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 w-[228px] bg-surface border-r border-line px-3.5 py-5 z-30">
+      <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 w-[228px] bg-surface border-r border-line px-3 py-5 z-30">
         <div className="flex items-center gap-2.5 px-2 mb-6">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-card shrink-0">
-            <BookOpenCheck className="w-5 h-5" />
-          </div>
+          <div className="seal w-9 h-9 text-lg shrink-0">题</div>
           <div className="min-w-0">
-            <div className="font-bold leading-tight">QuizDeck</div>
-            <div className="text-[11px] text-muted truncate">刷题舱 · {isLocal ? '电脑主机' : '移动端'}</div>
+            <div className="font-serif font-bold text-[17px] leading-tight tracking-[0.12em]">刷题舱</div>
+            <div className="text-[10px] text-muted tracking-[0.16em] uppercase mt-0.5">QuizDeck · {isLocal ? '主机' : '移动端'}</div>
           </div>
         </div>
         <nav className="space-y-1">
@@ -181,8 +175,10 @@ function MainLayout() {
                 key={item.view}
                 onClick={() => navigate(item.view)}
                 className={cx(
-                  'w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer',
-                  active ? 'bg-primarysoft text-primaryink' : 'text-muted hover:bg-surface2 hover:text-ink'
+                  'w-full flex items-center gap-2.5 rounded-r-md border-l-2 px-3 py-2.5 text-sm transition-colors cursor-pointer',
+                  active
+                    ? 'border-primary bg-primarysoft/70 text-ink font-semibold'
+                    : 'border-transparent text-muted hover:bg-surface2 hover:text-ink'
                 )}
               >
                 {item.icon}
@@ -212,12 +208,10 @@ function MainLayout() {
       {/* 主区域 */}
       <div className="md:pl-[228px] min-h-screen flex flex-col">
         {/* 移动端顶栏 */}
-        <header className="md:hidden sticky top-0 z-30 bg-bg/90 backdrop-blur border-b border-line px-4 py-2.5 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shrink-0">
-            <BookOpenCheck className="w-4 h-4" />
-          </div>
+        <header className="md:hidden sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-line px-4 py-2.5 flex items-center gap-2.5">
+          <div className="seal w-8 h-8 text-base shrink-0">题</div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-bold leading-tight">QuizDeck 刷题舱</div>
+            <div className="font-serif text-[15px] font-bold leading-tight tracking-[0.12em]">刷题舱</div>
             <div className="text-[11px] text-muted truncate">
               {isLocal ? '电脑主机' : me?.serverName ? `已连接：${me.serverName}` : ''}
             </div>
@@ -253,8 +247,8 @@ function MainLayout() {
                 key={item.view}
                 onClick={() => navigate(item.view)}
                 className={cx(
-                  'flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors cursor-pointer',
-                  active ? 'text-primary font-semibold' : 'text-muted'
+                  'flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors cursor-pointer border-t-2',
+                  active ? 'border-primary text-ink font-semibold' : 'border-transparent text-muted'
                 )}
               >
                 {item.icon}

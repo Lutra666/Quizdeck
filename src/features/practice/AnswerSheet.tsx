@@ -51,6 +51,7 @@ export function AnswerSheet({
         <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
         <input
           className="input !pl-9"
+          name="sheet-search"
           placeholder="搜索题干 / 选项 / 分类…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -93,7 +94,7 @@ export function AnswerSheet({
                 title={`第 ${i + 1} 题`}
               >
                 {i + 1}
-                {fav && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400" />}
+                {fav && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" />}
               </button>
             );
           })}

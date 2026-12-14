@@ -1,6 +1,6 @@
 import type { ParsedQuestion, ParseIssue, QuestionType } from '../types';
 import { normalizeLines, smartJoinLines } from './normalize';
-import { newId } from '../grade';
+import { newId, stemKey } from '../grade';
 
 export interface ParseOutput {
   questions: ParsedQuestion[];
@@ -582,7 +582,7 @@ export function parseQuestionsFromText(raw: string): ParseOutput {
 
   const seen = new Map<string, number>();
   for (const q of questions) {
-    const key = q.stem.replace(/[\s，。、；：？！,.;:?!"'“”‘’（）()【】[\]]/g, '').toLowerCase().slice(0, 120);
+    const key = stemKey(q.stem).slice(0, 120);
     if (key && seen.has(key)) q.issues.push({ code: 'duplicate', message: `与第 ${seen.get(key)} 题疑似重复` });
     else if (key) seen.set(key, q.number);
   }
