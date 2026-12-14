@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isQrScannerAvailable, parseScannedQr, scanQrCode } from '../src/lib/scan';
+import { isQrGalleryAvailable, isQrScannerAvailable, parseScannedQr, pickQrFromGallery, scanQrCode } from '../src/lib/scan';
 
 describe('扫码二维码解析', () => {
   it('解析电脑端配对二维码：?pair=6 位配对码 + 地址', () => {
@@ -105,5 +105,58 @@ describe('扫码能力检测与调用', () => {
     const r = await scanQrCode();
     expect(r.status).toBe('error');
     expect(r.message).toContain('Camera permission');
+  });
+});
+
+describe('相册选码（QrGallery）', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  function setWindow(w: unknown) {
+    (globalThis as { window?: unknown }).window = w;
+  }
+
+  it('浏览器/旧壳不可用；带 QrGallery 插件或注入可用', () => {
+    expect(isQrGalleryAvailable()).toBe(false);
+    setWindow({ Capacitor: { isNativePlatform: () => true, isPluginAvailable: () => false } });
+    expect(isQrGalleryAvailable()).toBe(false);
+    setWindow({ Capacitor: { isNativePlatform: () => true, isPluginAvailable: (n: string) => n === 'QrGallery' } });
+    expect(isQrGalleryAvailable()).toBe(true);
+    setWindow({ Capacitor: { isNativePlatform: () => true }, __quizdeckBridge: { qrGallery: async () => ({ text: 'x' }) } });
+    expect(isQrGalleryAvailable()).toBe(true);
+  });
+
+  it('pickQrFromGallery：成功返回文本；取消与识别失败分别归类', async () => {
+    setWindow({
+      Capacitor: { isNativePlatform: () => true },
+      __quizdeckBridge: { qrGallery: async () => ({ text: ' http://192.168.1.5:47800/?pair=U5M5EN ' }) },
+    });
+    expect(await pickQrFromGallery()).toEqual({ status: 'ok', text: 'http://192.168.1.5:47800/?pair=U5M5EN' });
+
+    setWindow({
+      Capacitor: { isNativePlatform: () => true },
+      __quizdeckBridge: {
+        qrGallery: async () => {
+          throw new Error('已取消选择图片');
+        },
+      },
+    });
+    expect((await pickQrFromGallery()).status).toBe('cancelled');
+
+    setWindow({
+      Capacitor: { isNativePlatform: () => true },
+      __quizdeckBridge: {
+        qrGallery: async () => {
+          throw new Error('未在图片中识别到二维码，请选择更清晰的图片或改用相机扫码');
+        },
+      },
+    });
+    const r = await pickQrFromGallery();
+    expect(r.status).toBe('error');
+    expect(r.message).toContain('未在图片中识别到二维码');
+
+    setWindow({ Capacitor: { isNativePlatform: () => true } });
+    expect((await pickQrFromGallery()).status).toBe('error');
   });
 });

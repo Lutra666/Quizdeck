@@ -1,4 +1,12 @@
+import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './platform';
+
+/** 原生相册选码插件（android/app/src/main/java/com/quizdeck/app/QrGalleryPlugin.java） */
+export interface QrGalleryBridge {
+  pickAndDecode(): Promise<{ text?: string }>;
+}
+
+const NativeQrGallery = registerPlugin('QrGallery') as unknown as QrGalleryBridge;
 
 export type ScannedLink =
   | { kind: 'pair'; url: string; code: string }
@@ -48,6 +56,7 @@ export interface QrScanOutcome {
 interface BridgeWindow {
   __quizdeckBridge?: {
     barcodeScanner?: (opts?: unknown) => Promise<{ ScanResult?: string }>;
+    qrGallery?: () => Promise<{ text?: string }>;
   };
 }
 
@@ -66,6 +75,36 @@ export function isQrScannerAvailable(): boolean {
 
 function isCancelError(message: string, code: string): boolean {
   return /cancel|取消|dismiss|abort/i.test(message) || /cancel/i.test(code);
+}
+
+/** 当前环境是否支持「从相册选二维码」（仅带 QrGallery 插件的新壳；提供测试注入点） */
+export function isQrGalleryAvailable(): boolean {
+  if (!isNativeApp()) return false;
+  try {
+    const injected = (window as unknown as BridgeWindow).__quizdeckBridge?.qrGallery;
+    if (typeof injected === 'function') return true;
+    const cap = (window as unknown as { Capacitor?: { isPluginAvailable?: (name: string) => boolean } }).Capacitor;
+    return !!(cap && typeof cap.isPluginAvailable === 'function' && cap.isPluginAvailable('QrGallery'));
+  } catch {
+    return false;
+  }
+}
+
+/** 调起系统相册/文件选择器，识别所选图片中的二维码（纯本地离线解码） */
+export async function pickQrFromGallery(): Promise<QrScanOutcome> {
+  if (!isNativeApp()) return { status: 'error', message: '相册选码仅在手机 App 内可用' };
+  try {
+    const injected = (window as unknown as BridgeWindow).__quizdeckBridge?.qrGallery;
+    const res = injected ? await injected() : await NativeQrGallery.pickAndDecode();
+    const text = String(res?.text || '').trim();
+    if (!text) return { status: 'error', message: '未在图片中识别到二维码，请选择更清晰的图片' };
+    return { status: 'ok', text };
+  } catch (e) {
+    const err = e as { message?: string; code?: string };
+    const msg = String(err?.message || e || '');
+    if (isCancelError(msg, String(err?.code || ''))) return { status: 'cancelled' };
+    return { status: 'error', message: msg || '未在图片中识别到二维码，请换一张更清晰的图片' };
+  }
 }
 
 /** 调用原生相机扫描二维码（插件按需动态加载，不拖慢 Web 端首屏） */
