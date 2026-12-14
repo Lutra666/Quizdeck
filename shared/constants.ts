@@ -29,7 +29,7 @@ export const REVIEW_SIZE = 20;
 
 export const DEFAULT_SERVER_PORT = 47800;
 
-export const APP_VERSION = '1.12.0';
+export const APP_VERSION = '1.13.0';
 
 /** 首个支持 APK 前端热更新的原生壳版本；主机下发的前端包要求壳版本不低于此值 */
 export const LIVE_UPDATE_MIN_SHELL = '1.7.0';
