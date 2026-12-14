@@ -1,19 +1,8 @@
 name: Build Android APK
 
+# 手动触发（GitHub Actions 可用时，可在云端一键出包；本机亦可 npm run android:apk）
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'android/**'
-      - 'src/**'
-      - 'shared/**'
-      - 'index.html'
-      - 'public/**'
-      - 'capacitor.config.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - '.github/workflows/android.yml'
 
 permissions:
   contents: read
