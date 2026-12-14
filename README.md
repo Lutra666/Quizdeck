@@ -4,7 +4,7 @@
 
 界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体；**9 套配色 × 独立浅色/深色模式（另支持跟随系统）** 随手切换。
 
-![桌面端 · 刷题（青空，默认主题）](docs/screenshots/theme-qingkong.png)
+![桌面端 · 刷题（青空，默认主题）](docs/screenshots/theme-qingkong-light.png)
 
 ## 主题一览（设置 → 外观：先选配色，再选 浅色 / 深色 / 跟随系统）
 
