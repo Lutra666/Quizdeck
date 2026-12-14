@@ -149,6 +149,8 @@ export const api = {
   updateSettings: (patch: unknown) => request<PublicSettings>('PUT', '/api/settings', patch),
   testAi: (cfg: { baseUrl?: string; apiKey?: string; model?: string }) =>
     request<{ ok: boolean; message: string }>('POST', '/api/ai/test', cfg),
+  aiModels: (cfg: { baseUrl?: string; apiKey?: string }) =>
+    request<{ ok: boolean; models: string[]; message: string }>('POST', '/api/ai/models', cfg),
 
   restoreBuiltin: () => request<{ ok: boolean; id: string; questionCount: number }>('POST', '/api/restore-builtin'),
   importBackup: (data: unknown) => request<{ ok: boolean }>('POST', '/api/import/backup', data),

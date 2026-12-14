@@ -24,11 +24,64 @@ function errMsg(e: unknown): string {
   return String(e);
 }
 
+function authHeaders(apiKey: string): Record<string, string> {
+  // 本地 Ollama 等服务无需 API Key：为空时不发送 Authorization 头
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+}
+
+/** 从 API Base URL 的 /models 接口反向获取可用模型列表 */
+export async function aiListModels(ai: { baseUrl: string; apiKey: string }): Promise<{ ok: boolean; models: string[]; message: string }> {
+  const base = normalizeBase(ai.baseUrl);
+  if (!base) return { ok: false, models: [], message: '请先填写或选择 API Base URL' };
+  try {
+    const res = await fetch(`${base}/models`, { headers: authHeaders(ai.apiKey), signal: AbortSignal.timeout(15000) });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, models: [], message: `认证失败（HTTP ${res.status}），请检查 API Key` };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        models: [],
+        message: `获取模型列表失败（HTTP ${res.status}）：该服务商可能不支持 /models 接口，可手动填写模型名`,
+      };
+    }
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* ignore */
+    }
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const raw: unknown[] = Array.isArray(data)
+      ? (data as unknown[])
+      : Array.isArray(obj.data)
+        ? (obj.data as unknown[])
+        : Array.isArray(obj.models)
+          ? (obj.models as unknown[])
+          : [];
+    const ids = raw
+      .map((m) => {
+        if (typeof m === 'string') return m;
+        if (m && typeof m === 'object') {
+          const r = m as Record<string, unknown>;
+          return String(r.id ?? r.name ?? r.model ?? '');
+        }
+        return '';
+      })
+      .map((m) => m.trim())
+      .filter(Boolean);
+    const models = [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+    if (!models.length) return { ok: false, models: [], message: '接口返回了空的模型列表，可手动填写模型名' };
+    return { ok: true, models, message: `已获取 ${models.length} 个模型` };
+  } catch (e) {
+    return { ok: false, models: [], message: `获取模型列表失败：${errMsg(e)}` };
+  }
+}
+
 export async function aiTestConnection(ai: AiConfig): Promise<{ ok: boolean; message: string }> {
   const base = normalizeBase(ai.baseUrl);
   if (!base) return { ok: false, message: '请填写 API Base URL' };
-  if (!ai.apiKey) return { ok: false, message: '请填写 API Key' };
-  const headers: Record<string, string> = { Authorization: `Bearer ${ai.apiKey}` };
+  const headers: Record<string, string> = authHeaders(ai.apiKey);
   try {
     const res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(15000) });
     if (res.ok) {
@@ -167,14 +220,13 @@ export function mapAiQuestion(item: unknown, index: number): ParsedQuestion | nu
 export async function aiParseText(text: string, ai: AiConfig): Promise<{ questions: ParsedQuestion[]; warnings: string[] }> {
   const base = normalizeBase(ai.baseUrl);
   if (!base) throw new Error('未配置 API Base URL');
-  if (!ai.apiKey) throw new Error('未配置 API Key');
   const chunks = chunkText(text);
   const warnings: string[] = [];
   const questions: ParsedQuestion[] = [];
   for (let i = 0; i < chunks.length; i++) {
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ai.apiKey}` },
+      headers: { 'Content-Type': 'application/json', ...authHeaders(ai.apiKey) },
       body: JSON.stringify({
         model: ai.model || 'gpt-4o-mini',
         temperature: 0.1,

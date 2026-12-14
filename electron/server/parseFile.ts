@@ -244,8 +244,8 @@ export async function parseUploadedFile(
   if (!text.trim()) throw new Error('未能从文档中提取到文本（可能是扫描件或图片型 PDF）');
 
   if (engine === 'ai') {
-    if (!(ai.enabled && ai.apiKey)) {
-      warnings.push('AI 解析未启用或未配置 API Key，已使用本地规则解析');
+    if (!(ai.enabled && ai.baseUrl)) {
+      warnings.push('AI 解析未启用或未配置 Base URL，已使用本地规则解析');
     } else {
       try {
         const r = await aiParseText(text, ai);
@@ -278,8 +278,8 @@ export async function parseTextContent(
 ): Promise<ParseResult> {
   const warnings: string[] = [];
   if (engine === 'ai') {
-    if (!(ai.enabled && ai.apiKey)) {
-      warnings.push('AI 解析未启用或未配置 API Key，已使用本地规则解析');
+    if (!(ai.enabled && ai.baseUrl)) {
+      warnings.push('AI 解析未启用或未配置 Base URL，已使用本地规则解析');
     } else {
       try {
         const r = await aiParseText(text, ai);

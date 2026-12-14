@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { aiParseText, aiTestConnection, mapAiQuestion } from '../electron/server/ai';
+import { aiListModels, aiParseText, aiTestConnection, mapAiQuestion } from '../electron/server/ai';
 import type { AiConfig } from '../electron/server/ai';
 import { parseUploadedFile } from '../electron/server/parseFile';
 import { startServer } from '../electron/server/app';
@@ -37,7 +37,7 @@ function startMockAi(): Promise<MockAi> {
           return res.end('{"error":"bad key"}');
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ data: [{ id: 'mock-model' }] }));
+        return res.end(JSON.stringify({ data: [{ id: 'mock-model' }, { id: 'mock-model-mini' }, { id: 'mock-embedding' }] }));
       }
       if (url.endsWith('/chat/completions')) {
         let payload: Record<string, any> = {};
@@ -141,7 +141,52 @@ describe('aiTestConnection', () => {
   });
   it('缺少配置时给出明确提示', async () => {
     expect((await aiTestConnection({ enabled: true, baseUrl: '', apiKey: '', model: '' })).ok).toBe(false);
+    mock.setMode('ok');
     expect((await aiTestConnection({ enabled: true, baseUrl: mock.url, apiKey: '', model: '' })).ok).toBe(false);
+  });
+});
+
+describe('aiListModels（从 Base URL 反向获取模型列表）', () => {
+  it('/models 返回模型列表：去重并排序', async () => {
+    mock.setMode('ok');
+    const r = await aiListModels({ baseUrl: mock.url, apiKey: 'sk-test' });
+    expect(r.ok).toBe(true);
+    expect(r.models).toEqual(['mock-embedding', 'mock-model', 'mock-model-mini']);
+    expect(r.message).toContain('3 个模型');
+  });
+  it('兼容 { models: [{ name }] } 与字符串数组格式', async () => {
+    const http = await import('node:http');
+    const srv = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'qwen-plus' }, { name: 'qwen-turbo' }] }));
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const port = (srv.address() as { port: number }).port;
+    try {
+      const r = await aiListModels({ baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: '' });
+      expect(r.ok).toBe(true);
+      expect(r.models).toEqual(['qwen-plus', 'qwen-turbo']);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  });
+  it('认证失败（401）给出提示', async () => {
+    mock.setMode('401');
+    const r = await aiListModels({ baseUrl: mock.url, apiKey: 'sk-test' });
+    expect(r.ok).toBe(false);
+    expect(r.models).toEqual([]);
+    expect(r.message).toMatch(/认证失败/);
+  });
+  it('服务商不支持 /models（404）时提示可手动填写', async () => {
+    mock.setMode('no-models');
+    const r = await aiListModels({ baseUrl: mock.url, apiKey: 'sk-test' });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('手动填写');
+  });
+  it('Base URL 为空时提示', async () => {
+    const r = await aiListModels({ baseUrl: '  ', apiKey: 'sk-test' });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('Base URL');
   });
 });
 
@@ -184,8 +229,13 @@ describe('aiParseText', () => {
     await expect(aiParseText('x', cfg())).rejects.toThrow(/HTTP 500/);
   });
 
-  it('未配置 Key 抛出明确错误', async () => {
-    await expect(aiParseText('x', { enabled: true, baseUrl: mock.url, apiKey: '', model: '' })).rejects.toThrow(/API Key/);
+  it('未配置 Base URL 抛出明确错误', async () => {
+    await expect(aiParseText('x', { enabled: true, baseUrl: '', apiKey: 'sk-test', model: '' })).rejects.toThrow(/Base URL/);
+  });
+  it('无 API Key（如本地 Ollama）也能正常解析', async () => {
+    mock.setMode('ok');
+    const r = await aiParseText('1. 题目', { enabled: true, baseUrl: mock.url, apiKey: '', model: 'mock-model' });
+    expect(r.questions).toHaveLength(3);
   });
 });
 
@@ -254,6 +304,16 @@ describe('服务端集成：AI 设置 + /api/parse-text + /api/today + 每日目
     }).then((r) => r.json());
     expect(put.ai.hasKey).toBe(true);
     expect(JSON.stringify(put)).not.toContain('sk-test');
+
+    // 模型列表反向获取接口：沿用已保存的 AI 配置
+    const modelsRes = await fetch(`${base}/api/ai/models`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }).then((r) => r.json());
+    expect(modelsRes.ok).toBe(true);
+    expect(modelsRes.models).toContain('mock-model');
+    expect(modelsRes.models).toContain('mock-model-mini');
 
     const aiRes = await fetch(`${base}/api/parse-text`, {
       method: 'POST',

@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { Store } from './store';
 import type { StoredDevice } from './store';
 import { parseUploadedFile, parseTextContent } from './parseFile';
-import { aiTestConnection } from './ai';
+import { aiListModels, aiTestConnection } from './ai';
 import { APP_VERSION, DEFAULT_SERVER_PORT } from '../../shared/constants';
 import type { NetworkInfo, NetworkUrl, PublicSettings } from '../../shared/types';
 
@@ -343,6 +343,16 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
       model: String(body.model || stored.model),
     };
     const r = await aiTestConnection(cfg);
+    res.json(r);
+  });
+
+  app.post('/api/ai/models', localOnly, async (req, res) => {
+    const body = req.body || {};
+    const stored = store.data.settings.ai;
+    const r = await aiListModels({
+      baseUrl: String(body.baseUrl || stored.baseUrl),
+      apiKey: String(body.apiKey || stored.apiKey),
+    });
     res.json(r);
   });
 

@@ -63,7 +63,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const aiReady = !!settings?.ai.enabled && !!settings?.ai.hasKey;
+  const aiReady = !!settings?.ai.enabled && !!settings?.ai.baseUrl;
   useEffect(() => {
     if (!aiReady && engine === 'ai') setEngine('local');
   }, [aiReady, engine]);
@@ -295,7 +295,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
                 className={cx('btn btn-sm', engine === 'ai' && 'btn-primary')}
                 onClick={() => setEngine('ai')}
                 disabled={!aiReady}
-                title={aiReady ? '使用已配置的大模型解析文档' : '请先在电脑端「设置 → AI 解析」中配置接口与 API Key'}
+                title={aiReady ? '使用已配置的大模型解析文档' : '请先在电脑端「设置 → AI 解析」中启用并配置 Base URL 与模型'}
               >
                 <Sparkles className="w-3.5 h-3.5" /> AI 解析{aiReady ? '' : '（未配置）'}
               </button>
