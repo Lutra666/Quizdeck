@@ -11,6 +11,7 @@ import type { SavedHost } from './lib/hosts';
 import { isNativeApp } from './lib/platform';
 import { autoCheckLiveUpdate, markAppReady } from './lib/liveUpdate';
 import { checkApkUpdate } from './lib/apkUpdate';
+import { ensureLocalNetworkPermission } from './lib/localNetwork';
 import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
@@ -455,6 +456,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // APK 首次启动或尚未选择电脑：直接进入移动端连接中心
           setNeedPair(true);
           return;
+        }
+        if (native) {
+          // Android 17 起访问局域网需要「本地网络 / 附近设备」运行时权限；未授权时回连接中心引导授权
+          const permOk = await ensureLocalNetworkPermission({ request: true });
+          if (cancelled) return;
+          if (!permOk) {
+            setPairError('需要「本地网络 / 附近设备」权限才能连接电脑端：请在连接中心点「授权本地网络」并在系统弹窗中允许');
+            setNeedPair(true);
+            return;
+          }
         }
         const meRes = await api.me();
         if (cancelled) return;

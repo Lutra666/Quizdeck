@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyRound,
   Wifi,
@@ -18,6 +18,7 @@ import { loadHosts, normalizeHostInput, parseDirectLink, probeHost, removeHost, 
 import type { HostStatus, SavedHost } from '@/lib/hosts';
 import { isNativeApp } from '@/lib/platform';
 import { isQrGalleryAvailable, isQrScannerAvailable, parseScannedQr, pickQrFromGallery, scanQrCode } from '@/lib/scan';
+import { ensureLocalNetworkPermission } from '@/lib/localNetwork';
 import { formatRelative } from '@/lib/format';
 import { Spinner, cx } from '@/components/ui';
 
@@ -49,6 +50,9 @@ export function PairScreen() {
   const [addingLink, setAddingLink] = useState(false);
   const [scanAvailable] = useState(() => isQrScannerAvailable());
   const [galleryAvailable] = useState(() => isQrGalleryAvailable());
+  const [netPermNeeded, setNetPermNeeded] = useState(false);
+  // 首次进入连接中心自动弹系统授权框；若启动时已因未授权被退回（pairError 带提示），改为只检查、由按钮触发
+  const startPermRef = useRef(!(pairError || '').includes('本地网络'));
   const [scanning, setScanning] = useState(false);
   const [picking, setPicking] = useState(false);
 
@@ -85,6 +89,18 @@ export function PairScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!isNative) return;
+    let cancelled = false;
+    void ensureLocalNetworkPermission({ request: startPermRef.current }).then((ok) => {
+      if (!cancelled) setNetPermNeeded(!ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNative]);
+
   const refreshHosts = () => {
     const list = loadHosts();
     setHosts(list);
@@ -98,6 +114,7 @@ export function PairScreen() {
       toast('请先填写正确的电脑地址，例如 192.168.1.5:47800（见电脑端「设置 → 局域网连接」）', 'error');
       return;
     }
+    if (isNative && !(await ensureNet())) return;
     setBusy(true);
     const ok = isNative ? await pairWithHost(address, c) : await pairWithCode(c);
     setBusy(false);
@@ -115,6 +132,22 @@ export function PairScreen() {
     }
   };
 
+  /** 连接前确保已获得「本地网络」权限（Android 17 起必需；低版本/浏览器直接返回 true） */
+  const ensureNet = async (): Promise<boolean> => {
+    if (!isNative) return true;
+    const ok = await ensureLocalNetworkPermission({ request: true });
+    setNetPermNeeded(!ok);
+    if (!ok) toast('需要「本地网络 / 附近设备」权限才能连接电脑端，请在系统弹窗中允许（或到系统设置授予）', 'error');
+    return ok;
+  };
+
+  const requestNetPerm = async () => {
+    const ok = await ensureLocalNetworkPermission({ request: true });
+    setNetPermNeeded(!ok);
+    if (ok) toast('已获得本地网络权限，可以连接电脑了', 'ok');
+    else toast('未获得「本地网络 / 附近设备」权限：请在系统设置 → 应用 → 刷题舱 → 权限中允许后重试', 'error');
+  };
+
   /** 处理扫到的二维码文本：配对码 / 直达链接 / 纯地址 三种情况 */
   const applyScannedText = async (raw: string) => {
     const parsed = parseScannedQr(raw);
@@ -128,6 +161,7 @@ export function PairScreen() {
       return;
     }
     if (parsed.kind === 'pair') {
+      if (!(await ensureNet())) return;
       setAddress(parsed.url);
       setCode(parsed.code);
       setBusy(true);
@@ -148,6 +182,7 @@ export function PairScreen() {
       return;
     }
     // 直达链接二维码（?token=…）：保存并直连
+    if (!(await ensureNet())) return;
     setBusy(true);
     try {
       const probe = await probeHost({ url: parsed.url, token: parsed.token, name: parsed.url });
@@ -199,7 +234,12 @@ export function PairScreen() {
   };
 
   const handleConnect = async (h: SavedHost) => {
-    if (isNative || h.url === currentOrigin) {
+    if (isNative) {
+      if (!(await ensureNet())) return;
+      setConnectingUrl(h.url);
+      await connectSavedHost(h);
+      setConnectingUrl('');
+    } else if (h.url === currentOrigin) {
       setConnectingUrl(h.url);
       await connectSavedHost(h);
       setConnectingUrl('');
@@ -260,6 +300,20 @@ export function PairScreen() {
             <span className="h-1.5 w-2.5 rounded-full bg-warn" />
           </div>
         </div>
+
+        {netPermNeeded && (
+          <div className="rounded-xl border border-warn/40 bg-warnsoft text-warnink px-3.5 py-3 text-xs leading-relaxed mb-3.5 space-y-2">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Android 17 起访问局域网需要「本地网络 / 附近设备」权限，未授权时无法连接电脑端。请点下方按钮并在系统弹窗中允许。
+              </span>
+            </div>
+            <button className="btn btn-sm" onClick={() => void requestNetPerm()}>
+              授权本地网络
+            </button>
+          </div>
+        )}
 
         {/* 已保存的设备 */}
         <div className="card p-4 space-y-2.5 mb-3.5">
