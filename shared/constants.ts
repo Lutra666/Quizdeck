@@ -29,4 +29,4 @@ export const REVIEW_SIZE = 20;
 
 export const DEFAULT_SERVER_PORT = 47800;
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
