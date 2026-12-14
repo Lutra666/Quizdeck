@@ -25,3 +25,9 @@ fs.mkdirSync(outDir, { recursive: true });
 const dst = path.join(outDir, `QuizDeck-Android-v${pkg.version}.apk`);
 fs.copyFileSync(src, dst);
 console.log(`APK -> ${dst} (${(fs.statSync(dst).size / 1024 / 1024).toFixed(1)} MB)`);
+
+// 同步到 build/，供桌面端打包内置（手机 App 内自更新从电脑主机下载）
+const bundleDst = path.join(root, 'build', 'quizdeck-android.apk');
+fs.mkdirSync(path.dirname(bundleDst), { recursive: true });
+fs.copyFileSync(src, bundleDst);
+console.log(`APK bundled for desktop -> ${bundleDst}`);

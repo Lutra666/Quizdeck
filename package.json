@@ -1,7 +1,7 @@
 {
   "name": "quizdeck",
   "productName": "QuizDeck",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "QuizDeck 刷题舱 — 本地离线题库与刷题软件（电脑主机 + 局域网手机端）",
   "author": "QuizDeck",
@@ -38,6 +38,15 @@
       "dist/renderer/**/*",
       "build/icon.png",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build",
+        "to": ".",
+        "filter": [
+          "quizdeck-android.apk"
+        ]
+      }
     ],
     "win": {
       "target": [
