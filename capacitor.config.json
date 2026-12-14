@@ -1,0 +1,10 @@
+{
+  "appId": "com.quizdeck.app",
+  "appName": "刷题舱",
+  "webDir": "dist/renderer",
+  "backgroundColor": "#eefaf8",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}
