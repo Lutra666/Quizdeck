@@ -417,11 +417,35 @@ export class Store {
   }
 
   clearProgress(bankId: string): boolean {
-    if (!this.getBank(bankId)) return false;
-    this.data.progress[bankId] = emptyProgress();
-    this.save();
-    this.emit('progress', bankId);
-    return true;
+    return this.resetProgress(bankId, 'all') !== null;
+  }
+
+  /**
+   * scope='wrong'：仅移除当前错题（lastCorrect=false）的记录，其余题目进度、收藏与每日统计保留；
+   * scope='all'：清空该题库全部做题进度。
+   */
+  resetProgress(bankId: string, scope: 'wrong' | 'all'): { removed: number } | null {
+    if (!this.getBank(bankId)) return null;
+    const progress = this.getProgress(bankId);
+    if (scope === 'all') {
+      const removed = Object.keys(progress.records || {}).length;
+      this.data.progress[bankId] = emptyProgress();
+      this.save();
+      this.emit('progress', bankId);
+      return { removed };
+    }
+    let removed = 0;
+    for (const [qid, rec] of Object.entries(progress.records || {})) {
+      if (rec && rec.lastCorrect === false) {
+        delete progress.records[qid];
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      this.save();
+      this.emit('progress', bankId);
+    }
+    return { removed };
   }
 
   /** 今日全题库合计（用于每日目标） */

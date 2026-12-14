@@ -301,6 +301,13 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
     res.json({ ok: true });
   });
 
+  app.post('/api/progress/:bankId/reset', (req, res) => {
+    const scope = req.body?.scope === 'wrong' ? 'wrong' : 'all';
+    const r = store.resetProgress(req.params.bankId, scope);
+    if (!r) return res.status(404).json({ error: 'not_found', message: '题库不存在' });
+    res.json({ ok: true, scope, removed: r.removed });
+  });
+
   /* ---------- parsing ---------- */
 
   app.post('/api/parse', express.raw({ type: () => true, limit: '100mb' }), async (req, res) => {

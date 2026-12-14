@@ -172,6 +172,8 @@ export const api = {
   savePos: (bankId: string, pos: { mode: string; tag: string; index: number }) =>
     request<{ ok: boolean }>('POST', `/api/progress/${encodeURIComponent(bankId)}/pos`, pos),
   clearProgress: (bankId: string) => request<{ ok: boolean }>('DELETE', `/api/progress/${encodeURIComponent(bankId)}`),
+  resetProgress: (bankId: string, scope: 'wrong' | 'all') =>
+    request<{ ok: boolean; scope: 'wrong' | 'all'; removed: number }>('POST', `/api/progress/${encodeURIComponent(bankId)}/reset`, { scope }),
 
   parseFile: uploadParse,
   parseText: (text: string, engine: 'local' | 'ai', fileName?: string) =>

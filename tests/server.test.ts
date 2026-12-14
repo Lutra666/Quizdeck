@@ -174,6 +174,68 @@ describe('服务端 API 集成', () => {
     expect(fav2.data.favIds).toEqual([]);
   });
 
+  it('重置题库进度：wrong 仅清错题，all 清空全部；远程设备也可触发', async () => {
+    // 制造错题：第 2 题答错，第 1 题答对并收藏
+    await j('POST', '/api/progress/builtin/answers', {
+      items: [
+        { questionId: '2', answer: 0 },
+        { questionId: '1', answer: 2 },
+      ],
+    });
+    await j('POST', '/api/progress/builtin/fav', { questionId: '1' });
+    const before = await j('GET', '/api/progress/builtin');
+    expect(before.data.records['2'].lastCorrect).toBe(false);
+    expect(before.data.records['1'].lastCorrect).toBe(true);
+    expect(before.data.favIds).toEqual(['1']);
+    const today = Object.keys(before.data.daily)[0];
+    expect(before.data.daily[today].answered).toBeGreaterThan(0);
+
+    // 远程设备（手机端）重置错题
+    const r1 = await lanRequest(srv.port, {
+      method: 'POST',
+      path: '/api/progress/builtin/reset',
+      headers: { 'X-Device-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope: 'wrong' }),
+    });
+    expect(r1.status).toBe(200);
+    const d1 = JSON.parse(r1.text);
+    expect(d1).toMatchObject({ ok: true, scope: 'wrong', removed: 1 });
+
+    const afterWrong = await j('GET', '/api/progress/builtin');
+    expect(afterWrong.data.records['2']).toBeUndefined();
+    expect(afterWrong.data.records['1']).toMatchObject({ lastCorrect: true });
+    expect(afterWrong.data.records['4']).toBeDefined();
+    expect(afterWrong.data.favIds).toEqual(['1']);
+    expect(afterWrong.data.daily[today].answered).toBeGreaterThan(0);
+
+    // 再次重置错题：已无错题 → removed=0
+    const r1b = await j('POST', '/api/progress/builtin/reset', { scope: 'wrong' });
+    expect(r1b.status).toBe(200);
+    expect(r1b.data.removed).toBe(0);
+
+    // 本机清空全部做题进度
+    const r2 = await j('POST', '/api/progress/builtin/reset', { scope: 'all' });
+    expect(r2.status).toBe(200);
+    expect(r2.data).toMatchObject({ ok: true, scope: 'all' });
+    expect(r2.data.removed).toBeGreaterThan(0);
+    const afterAll = await j('GET', '/api/progress/builtin');
+    expect(afterAll.data.records).toEqual({});
+    expect(afterAll.data.favIds).toEqual([]);
+    expect(afterAll.data.daily).toEqual({});
+    const metas = await j('GET', '/api/banks');
+    const builtinMeta = metas.data.banks.find((b: any) => b.id === 'builtin');
+    expect(builtinMeta.answeredCount).toBe(0);
+    expect(builtinMeta.accuracy).toBe(0);
+
+    // 未指定 scope 默认清空全部；不存在的题库 404
+    await j('POST', '/api/progress/builtin/answers', { items: [{ questionId: '3', answer: 0 }] });
+    const r3 = await j('POST', '/api/progress/builtin/reset', {});
+    expect(r3.data.scope).toBe('all');
+    expect((await j('GET', '/api/progress/builtin')).data.records).toEqual({});
+    const r4 = await j('POST', '/api/progress/no-such-bank/reset', { scope: 'all' });
+    expect(r4.status).toBe(404);
+  });
+
   it('上传 PDF/DOCX/PPTX/CSV 解析 → 新建题库 → 追加题目', async () => {
     const buf = fs.readFileSync(path.join(FIX, 'sample.pdf'));
     const res = await fetch(`${base}/api/parse`, {

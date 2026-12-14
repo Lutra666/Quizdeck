@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2, Download } from 'lucide-react';
+import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2, Download, RotateCcw } from 'lucide-react';
 import type { Bank, ParsedQuestion, Question, QuestionType } from '@shared/types';
 import { TYPE_LABEL } from '@shared/constants';
 import { questionsToAnkiCSV } from '@shared/csv';
@@ -9,6 +9,7 @@ import { RichText } from '@/lib/rich';
 import { formatRelative, downloadText } from '@/lib/format';
 import { EmptyState, Spinner, cx } from '@/components/ui';
 import { QuestionEditor } from './QuestionEditor';
+import { ResetProgressModal } from './ResetProgressModal';
 import { correctDisplay } from '@/features/practice/QuestionCard';
 
 const TYPE_FILTERS: { value: 'all' | QuestionType; label: string }[] = [
@@ -29,6 +30,7 @@ export function BankDetail({ id }: { id: string }) {
   const [tagFilter, setTagFilter] = useState('ALL');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Question | ParsedQuestion | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const storeVersion = activeBankId === id && storeBank ? `${storeBank.updatedAt}:${storeBank.questions.length}` : '';
@@ -202,6 +204,9 @@ export function BankDetail({ id }: { id: string }) {
           <button className="btn btn-sm" onClick={() => navigate('import', detail.id)}>
             <FileUp className="w-3.5 h-3.5" /> 导入追加
           </button>
+          <button className="btn btn-sm" onClick={() => setResetOpen(true)} title="重置当前错题或清空全部做题进度">
+            <RotateCcw className="w-3.5 h-3.5" /> 重置进度
+          </button>
           <button className="btn btn-sm" onClick={() => void exportAnki()} title="把该题库的错题导出为 Anki 卡片 CSV（正面问题 / 背面答案与解析 / 分类标签）">
             <Download className="w-3.5 h-3.5" /> 导出错题 Anki
           </button>
@@ -330,6 +335,11 @@ export function BankDetail({ id }: { id: string }) {
           setEditing(null);
         }}
         onSave={handleSave}
+      />
+
+      <ResetProgressModal
+        bank={resetOpen ? { id: detail.id, name: detail.name } : null}
+        onClose={() => setResetOpen(false)}
       />
     </div>
   );

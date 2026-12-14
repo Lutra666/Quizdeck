@@ -10,6 +10,7 @@ import {
   Layers,
   Clock,
   Database,
+  RotateCcw,
 } from 'lucide-react';
 import type { BankMeta } from '@shared/types';
 import { useApp } from '@/store';
@@ -17,11 +18,13 @@ import { api } from '@/api';
 import { formatRelative, downloadText, downloadJSON } from '@/lib/format';
 import { questionsToCSV } from '@shared/csv';
 import { Modal, EmptyState, Field, cx, Spinner } from '@/components/ui';
+import { ResetProgressModal } from './ResetProgressModal';
 
 export function BanksView() {
   const { banks, activeBankId, setActiveBank, navigate, refreshBanks, confirm, toast, isLocal } = useApp();
   const [renameTarget, setRenameTarget] = useState<BankMeta | null>(null);
   const [renameVal, setRenameVal] = useState('');
+  const [resetTarget, setResetTarget] = useState<BankMeta | null>(null);
   const [busyId, setBusyId] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -148,33 +151,31 @@ export function BanksView() {
               <div
                 key={b.id}
                 className={cx(
-                  'card card-hover p-4 flex flex-col gap-3',
+                  'card card-hover p-4 flex flex-col gap-3 min-w-0',
                   active && '!border-primary/60 ring-1 ring-primary/25'
                 )}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        className="font-semibold text-left hover:text-primary transition-colors truncate max-w-full"
-                        onClick={() => navigate('bank', b.id)}
-                        title={b.name}
-                      >
-                        {b.name}
-                      </button>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <button
+                      className="block w-full text-left font-semibold hover:text-primary transition-colors truncate"
+                      onClick={() => navigate('bank', b.id)}
+                      title={b.name}
+                    >
+                      {b.name}
+                    </button>
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                       {b.builtin && <span className="chip bg-primarysoft text-primaryink">内置</span>}
                       {active && (
                         <span className="chip bg-oksoft text-okink inline-flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" /> 当前
                         </span>
                       )}
-                    </div>
-                    <div className="text-[11px] text-muted mt-1 flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1">
+                      <span className="text-[11px] text-muted inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" /> {formatRelative(b.updatedAt)}
                       </span>
-                      {b.source && <span className="truncate max-w-[12rem]">来源：{b.source}</span>}
                     </div>
+                    {b.source && <div className="text-[11px] text-muted mt-1 truncate">来源：{b.source}</div>}
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-2xl font-extrabold leading-none tabular-nums">{b.questionCount}</div>
@@ -207,13 +208,13 @@ export function BanksView() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5 pt-1 mt-auto border-t border-line">
-                  <button className="btn btn-sm mt-2" onClick={() => navigate('bank', b.id)}>
+                <div className="flex flex-wrap gap-1.5 pt-2.5 mt-auto border-t border-line">
+                  <button className="btn btn-sm" onClick={() => navigate('bank', b.id)}>
                     <FolderOpen className="w-3.5 h-3.5" /> 查看题目
                   </button>
                   {!active && (
                     <button
-                      className="btn btn-sm btn-primary mt-2"
+                      className="btn btn-sm btn-primary"
                       onClick={() => {
                         setActiveBank(b.id);
                         toast(`已切换到「${b.name}」`, 'ok');
@@ -222,19 +223,26 @@ export function BanksView() {
                       <Layers className="w-3.5 h-3.5" /> 设为当前
                     </button>
                   )}
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => setResetTarget(b)}
+                    title="重置当前错题或清空全部做题进度"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> 重置
+                  </button>
                   {isLocal && (
                     <>
-                      <button className="btn btn-sm mt-2" onClick={() => openRename(b)}>
+                      <button className="btn btn-sm" onClick={() => openRename(b)}>
                         <Pencil className="w-3.5 h-3.5" /> 重命名
                       </button>
-                      <button className="btn btn-sm mt-2" onClick={() => void exportCsv(b)} disabled={busyId === b.id}>
+                      <button className="btn btn-sm" onClick={() => void exportCsv(b)} disabled={busyId === b.id}>
                         <Download className="w-3.5 h-3.5" /> CSV
                       </button>
-                      <button className="btn btn-sm mt-2" onClick={() => void exportJson(b)} disabled={busyId === b.id}>
+                      <button className="btn btn-sm" onClick={() => void exportJson(b)} disabled={busyId === b.id}>
                         <Download className="w-3.5 h-3.5" /> JSON
                       </button>
                       {!b.builtin && (
-                        <button className="btn btn-sm btn-danger mt-2" onClick={() => void doDelete(b)}>
+                        <button className="btn btn-sm btn-danger" onClick={() => void doDelete(b)}>
                           <Trash2 className="w-3.5 h-3.5" /> 删除
                         </button>
                       )}
@@ -275,6 +283,8 @@ export function BanksView() {
           />
         </Field>
       </Modal>
+
+      <ResetProgressModal bank={resetTarget} onClose={() => setResetTarget(null)} />
     </div>
   );
 }
