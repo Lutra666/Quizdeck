@@ -603,9 +603,9 @@ export function PracticeView() {
               key={m}
               onClick={() => enterMode(m)}
               className={cx(
-                'shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 -mb-px border-b-2 text-sm transition-colors cursor-pointer whitespace-nowrap',
+                'shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 -mb-px border-b-[3px] text-sm transition-colors cursor-pointer whitespace-nowrap',
                 active
-                  ? 'border-primary text-ink font-semibold'
+                  ? 'border-primary text-ink font-bold'
                   : 'border-transparent text-muted hover:text-ink'
               )}
             >

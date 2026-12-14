@@ -23,6 +23,11 @@ export function PairScreen() {
           <div className="seal w-14 h-14 text-2xl mb-3">题</div>
           <h1 className="font-display text-3xl font-extrabold tracking-tight">刷题舱</h1>
           <p className="text-[11px] text-muted mt-1.5 tracking-[0.18em] uppercase">QuizDeck · 连接到电脑端主机</p>
+          <div className="flex items-center gap-1.5 mt-4">
+            <span className="h-1.5 w-9 rounded-full bg-seal" />
+            <span className="h-1.5 w-5 rounded-full bg-primary" />
+            <span className="h-1.5 w-2.5 rounded-full bg-warn" />
+          </div>
         </div>
 
         <div className="card p-5 space-y-4">

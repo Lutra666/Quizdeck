@@ -175,10 +175,10 @@ function MainLayout() {
                 key={item.view}
                 onClick={() => navigate(item.view)}
                 className={cx(
-                  'w-full flex items-center gap-2.5 rounded-r-md border-l-2 px-3 py-2.5 text-sm transition-colors cursor-pointer',
+                  'w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors cursor-pointer',
                   active
-                    ? 'border-primary bg-primarysoft/70 text-ink font-semibold'
-                    : 'border-transparent text-muted hover:bg-surface2 hover:text-ink'
+                    ? 'bg-ink text-surface font-semibold shadow-card'
+                    : 'text-muted hover:bg-surface2 hover:text-ink'
                 )}
               >
                 {item.icon}
@@ -247,8 +247,8 @@ function MainLayout() {
                 key={item.view}
                 onClick={() => navigate(item.view)}
                 className={cx(
-                  'flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors cursor-pointer border-t-2',
-                  active ? 'border-primary text-ink font-semibold' : 'border-transparent text-muted'
+                  'flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors cursor-pointer border-t-[3px]',
+                  active ? 'border-primary text-ink font-bold' : 'border-transparent text-muted'
                 )}
               >
                 {item.icon}
