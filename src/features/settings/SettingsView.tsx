@@ -22,6 +22,7 @@ import { useApp } from '@/store';
 import { api, BACKUP_URL } from '@/api';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { PALETTES, THEME_MODES } from '@/lib/themes';
+import { AI_PROVIDERS, matchProvider } from '@shared/aiProviders';
 import { cx, Field, Toggle, Spinner } from '@/components/ui';
 
 export function SettingsView() {
@@ -150,6 +151,10 @@ export function SettingsView() {
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsMsg, setModelsMsg] = useState('');
+  const activeProvider = matchProvider(aiBase);
 
   useEffect(() => {
     if (!settings) return;
@@ -170,12 +175,42 @@ export function SettingsView() {
         },
       });
       setAiKey('');
+      setModels([]);
+      setModelsMsg('');
       await refreshSettings();
       toast(clearKey ? '已清除 API Key' : 'AI 配置已保存', 'ok');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
       setSavingAi(false);
+    }
+  };
+
+  const loadModels = async () => {
+    if (!aiBase.trim()) {
+      toast('请先填写或选择 API Base URL', 'error');
+      return;
+    }
+    setModelsLoading(true);
+    setModelsMsg('');
+    try {
+      const r = await api.aiModels({ baseUrl: aiBase.trim(), apiKey: aiKey.trim() || undefined });
+      if (r.ok) {
+        setModels(r.models);
+        setModelsMsg(r.message);
+        toast(r.message, 'ok');
+      } else {
+        setModels([]);
+        setModelsMsg(r.message);
+        toast(r.message, 'error');
+      }
+    } catch (e) {
+      const msg = (e as Error).message || '获取模型列表失败';
+      setModels([]);
+      setModelsMsg(msg);
+      toast(msg, 'error');
+    } finally {
+      setModelsLoading(false);
     }
   };
 
@@ -545,15 +580,92 @@ export function SettingsView() {
             <Toggle checked={aiEnabled} onChange={setAiEnabled} />
           </div>
           <div className="text-xs text-muted leading-relaxed">
-            开启后可在「导入文档」中选择 AI 解析（兼容 OpenAI 接口，如 OpenAI / DeepSeek / 通义千问 等）。
-            API Key 只保存在电脑端，不会发送到手机；不配置或调用失败时自动回退本地规则解析，日常使用完全离线。
+            开启后可在「导入文档」中选择 AI 解析（兼容 OpenAI 接口）。先点选下方常见服务商自动填入 Base URL，
+            填好 API Key 后点「获取模型」即可从该地址的 <code className="rich-code-inline">/models</code> 接口拉取模型列表并选择。
+            本地 Ollama 无需 API Key；API Key 只保存在电脑端，不会发送到手机；未启用或调用失败时自动回退本地规则解析。
           </div>
+
+          <div>
+            <div className="text-xs font-semibold text-muted mb-1.5">常见服务商（点击填入 Base URL，可再手动修改）</div>
+            <div className="flex flex-wrap gap-1.5">
+              {AI_PROVIDERS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.note || p.baseUrl}
+                  className={cx('btn btn-sm', activeProvider?.id === p.id && 'btn-primary')}
+                  onClick={() => {
+                    setAiBase(p.baseUrl);
+                    setModels([]);
+                    setModelsMsg('');
+                  }}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="API Base URL">
-              <input className="input" value={aiBase} onChange={(e) => setAiBase(e.target.value)} placeholder="https://api.openai.com/v1" />
+              <input className="input font-mono" value={aiBase} onChange={(e) => setAiBase(e.target.value)} placeholder="https://api.openai.com/v1" />
             </Field>
-            <Field label="模型">
-              <input className="input" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="gpt-4o-mini" />
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  模型
+                  {models.length > 0 && <span className="chip bg-oksoft text-okink">已获取 {models.length} 个</span>}
+                </span>
+              }
+            >
+              <div className="flex gap-2">
+                <input
+                  className="input font-mono"
+                  list="ai-model-list"
+                  value={aiModel}
+                  onChange={(e) => setAiModel(e.target.value)}
+                  placeholder="点击右侧获取，或手动输入如 gpt-4o-mini"
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="btn shrink-0"
+                  onClick={() => void loadModels()}
+                  disabled={modelsLoading || !aiBase.trim()}
+                  title="从 API Base URL 的 /models 接口反向获取可用模型列表"
+                >
+                  {modelsLoading ? <Spinner /> : <RefreshCw className="w-4 h-4" />} 获取模型
+                </button>
+              </div>
+              <datalist id="ai-model-list">
+                {models.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+              {models.length > 0 && (
+                <select
+                  name="ai-model-select"
+                  className="input mt-2 font-mono"
+                  value={models.includes(aiModel) ? aiModel : ''}
+                  onChange={(e) => {
+                    if (e.target.value) setAiModel(e.target.value);
+                  }}
+                >
+                  <option value="">— 从获取到的 {models.length} 个模型中选择 —</option>
+                  {models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {modelsMsg ? (
+                <div className={cx('text-[11px] mt-1 leading-relaxed', models.length ? 'text-muted' : 'text-badink')}>{modelsMsg}</div>
+              ) : (
+                <div className="text-[11px] text-muted mt-1 leading-relaxed">
+                  可手动输入模型名；填好 Base URL 与 API Key 后点「获取模型」自动拉取列表（本地 Ollama 无需 Key）
+                </div>
+              )}
             </Field>
             <div className="sm:col-span-2">
               <Field
@@ -562,7 +674,7 @@ export function SettingsView() {
                     API Key {settings?.ai.hasKey && <span className="chip bg-oksoft text-okink">已保存</span>}
                   </span>
                 }
-                hint={settings?.ai.hasKey ? '已保存 Key；留空保持不变，输入新值可替换' : '仅保存在本机数据目录'}
+                hint={settings?.ai.hasKey ? '已保存 Key；留空保持不变，输入新值可替换' : '仅保存在本机数据目录；本地 Ollama 等无鉴权服务可留空'}
               >
                 <div className="flex gap-2">
                   <input
@@ -570,7 +682,7 @@ export function SettingsView() {
                     type={showKey ? 'text' : 'password'}
                     value={aiKey}
                     onChange={(e) => setAiKey(e.target.value)}
-                    placeholder={settings?.ai.hasKey ? '••••••••（留空保持不变）' : 'sk-...'}
+                    placeholder={settings?.ai.hasKey ? '••••••••（留空保持不变）' : 'sk-...（本地 Ollama 可留空）'}
                     autoComplete="off"
                   />
                   <button className="btn shrink-0 !px-2.5" onClick={() => setShowKey((v) => !v)} title={showKey ? '隐藏' : '显示'}>
