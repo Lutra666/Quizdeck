@@ -17,6 +17,7 @@ import type { NetworkInfo, NetworkUrl, PublicSettings } from '../../shared/types
 export interface ServerOptions {
   dataDir: string;
   rendererDir?: string;
+  apkPath?: string;
   port?: number;
   host?: string;
 }
@@ -472,6 +473,61 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
       res.end(b.zip);
     } catch {
       res.status(503).json({ error: 'bundle_unavailable', message: '主机未找到前端构建产物，无法提供界面热更新' });
+    }
+  });
+
+  /* ---------- Android 安装包（App 内自更新：手机从电脑主机下载同版本 APK） ---------- */
+
+  const apkFile = opts.apkPath || '';
+  const apkExists = () => !!apkFile && fs.existsSync(apkFile);
+  let apkInfoCache: { key: string; sha256: string; size: number } | null = null;
+
+  const getApkInfo = (): { available: boolean; version: string; size?: number; sha256?: string; filename?: string } => {
+    if (!apkExists()) return { available: false, version: APP_VERSION };
+    try {
+      const st = fs.statSync(apkFile);
+      const key = `${st.size}:${st.mtimeMs}`;
+      if (!apkInfoCache || apkInfoCache.key !== key) {
+        const hash = crypto.createHash('sha256');
+        hash.update(fs.readFileSync(apkFile));
+        apkInfoCache = { key, sha256: hash.digest('hex'), size: st.size };
+      }
+      return {
+        available: true,
+        version: APP_VERSION,
+        size: apkInfoCache.size,
+        sha256: apkInfoCache.sha256,
+        filename: `QuizDeck-Android-v${APP_VERSION}.apk`,
+      };
+    } catch {
+      return { available: false, version: APP_VERSION };
+    }
+  };
+
+  app.get('/api/app/apk/info', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getApkInfo());
+  });
+
+  app.get('/api/app/apk', (_req, res) => {
+    if (!apkExists()) {
+      res.status(404).json({ error: 'apk_unavailable', message: '电脑主机未内置安卓安装包，请从 GitHub Release 手动下载新版 APK' });
+      return;
+    }
+    try {
+      const st = fs.statSync(apkFile);
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Length', String(st.size));
+      res.setHeader('Content-Disposition', `attachment; filename="QuizDeck-Android-v${APP_VERSION}.apk"`);
+      res.setHeader('Cache-Control', 'no-store');
+      const stream = fs.createReadStream(apkFile);
+      stream.on('error', () => {
+        if (!res.headersSent) res.status(500).json({ error: 'apk_read_failed' });
+        else res.end();
+      });
+      stream.pipe(res);
+    } catch {
+      res.status(500).json({ error: 'apk_read_failed' });
     }
   });
 

@@ -387,3 +387,77 @@ describe('前端热更新包 API（APK 热更新）', () => {
     expect(r.status).toBe(503);
   });
 });
+
+describe('Android 安装包 API（App 内自更新）', () => {
+  let srv3: StartedServer;
+  let tmp3 = '';
+  let apkFile = '';
+  const apkBytes = Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 31 + 7) % 256));
+  const b3 = () => `http://127.0.0.1:${srv3.port}`;
+
+  beforeAll(async () => {
+    tmp3 = fs.mkdtempSync(path.join(os.tmpdir(), 'quizdeck-apk-'));
+    apkFile = path.join(tmp3, 'quizdeck-android.apk');
+    fs.writeFileSync(apkFile, apkBytes);
+    srv3 = await startServer({ dataDir: path.join(tmp3, 'data'), port: 0, apkPath: apkFile });
+  });
+
+  afterAll(async () => {
+    await srv3.close();
+    try {
+      fs.rmSync(tmp3, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  });
+
+  it('info：返回主机版本、大小与 sha256；主测试服务未配置安装包时 available=false', async () => {
+    const res = await fetch(`${b3()}/api/app/apk/info`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    const info = (await res.json()) as any;
+    expect(info).toMatchObject({
+      available: true,
+      version: APP_VERSION,
+      size: apkBytes.length,
+      filename: `QuizDeck-Android-v${APP_VERSION}.apk`,
+    });
+    expect(info.sha256).toBe(crypto.createHash('sha256').update(apkBytes).digest('hex'));
+
+    const none = await fetch(`${base}/api/app/apk/info`);
+    expect(none.status).toBe(200);
+    expect(((await none.json()) as any).available).toBe(false);
+    const r404 = await fetch(`${base}/api/app/apk`);
+    expect(r404.status).toBe(404);
+  });
+
+  it('下载：需设备凭据，可用 ?token= 拉取完整安装包字节', async () => {
+    const noAuth = await lanRequest(srv3.port, { path: '/api/app/apk' });
+    expect(noAuth.status).toBe(401);
+
+    const net = (await (await fetch(`${b3()}/api/network`)).json()) as any;
+    const pairRes = await fetch(`${b3()}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: net.pairingCode }),
+    });
+    const { token } = (await pairRes.json()) as any;
+
+    const ips = Object.values(os.networkInterfaces())
+      .flat()
+      .filter((a): a is os.NetworkInterfaceInfo => !!a && a.family === 'IPv4' && !a.internal)
+      .map((a) => a.address);
+    const ip = ips[0] || '127.0.0.1';
+    const dl = await fetch(`http://${ip}:${srv3.port}/api/app/apk?token=${token}`);
+    expect(dl.status).toBe(200);
+    expect(String(dl.headers.get('content-type'))).toContain('application/vnd.android.package-archive');
+    expect(Number(dl.headers.get('content-length'))).toBe(apkBytes.length);
+    const buf = Buffer.from(await dl.arrayBuffer());
+    expect(buf.equals(apkBytes)).toBe(true);
+
+    // X-Device-Token 同样可访问 info
+    const infoRes = await lanRequest(srv3.port, { path: '/api/app/apk/info', headers: { 'X-Device-Token': token } });
+    expect(infoRes.status).toBe(200);
+    expect(JSON.parse(infoRes.text).available).toBe(true);
+  });
+});

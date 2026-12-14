@@ -37,10 +37,15 @@ if (!gotLock) {
     const dataDir = app.getPath('userData');
     const rendererDir = path.join(__dirname, '..', 'dist', 'renderer');
     const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+    // 随桌面端内置的安卓安装包（手机 App 内自更新从这里下载）
+    const apkPath =
+      process.env.QUIZDECK_APK_PATH ||
+      (app.isPackaged ? path.join(process.resourcesPath, 'quizdeck-android.apk') : path.join(__dirname, '..', 'build', 'quizdeck-android.apk'));
     try {
       serverHandle = await startServer({
         dataDir,
         rendererDir,
+        apkPath,
         port: Number(process.env.QUIZDECK_PORT || 47800),
       });
     } catch (e) {
@@ -51,6 +56,7 @@ if (!gotLock) {
     console.log(`[quizdeck] server listening on http://127.0.0.1:${serverHandle.port}`);
     console.log(`[quizdeck] data dir: ${dataDir}`);
     console.log(`[quizdeck] renderer dir: ${rendererDir} exists=${fs.existsSync(path.join(rendererDir, 'index.html'))}`);
+    console.log(`[quizdeck] android apk: ${apkPath} exists=${fs.existsSync(apkPath)}`);
 
     if (isSmoke) {
       setTimeout(async () => {
