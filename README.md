@@ -2,6 +2,8 @@
 
 电脑端（Electron）作为主机负责题库存储、文档解析与局域网服务；手机浏览器扫码配对一次即用，之后打开主屏幕图标或在「移动端连接中心」点「一键连接」即可连回在线的电脑端，无需再扫码，也无需安装 App。离线可用，所有数据保存在本机。
 
+v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原生壳（Capacitor 9 WebView）里，首次填「电脑地址 + 6 位配对码」或粘贴直达链接，之后打开 App 点「一键连接」即直连电脑主机。
+
 界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体；**9 套配色 × 独立浅色/深色模式（另支持跟随系统）** 随手切换。
 
 ![桌面端 · 刷题（青空，默认主题）](docs/screenshots/theme-qingkong-light.png)
@@ -96,6 +98,13 @@
 - 手机端「设置（我的）→ 断开连接 / 切换设备」回到连接中心；电脑未开机导致连不上时，错误页也提供「返回连接中心」切换其他已保存主机
 - 双端共用一套响应式界面：桌面侧边栏，移动端底部 Tab + 底部抽屉弹窗；Electron 关闭窗口后最小化到系统托盘继续提供局域网服务
 
+### Android APK（原生壳安装包）
+- 用 **Capacitor 9** 把同一套移动端前端离线打进 APK（`http://localhost` 本地源，WebView 全屏运行）；API / SSE 通过局域网直连所选电脑主机（依赖主机 `/api` 已开放的 CORS）
+- 首次配对：在 App 内填写电脑地址（电脑端「设置 → 局域网连接」中的「局域网访问地址」，如 `192.168.1.5:47800`）+ 6 位配对码；或粘贴电脑端复制的「直达链接」。**无需相机扫码**
+- 配对一次即记住：连接中心列出所有已保存电脑并实时探测 在线 / 离线 / 配对已失效，点「一键连接」直连；支持多台主机切换；再次打开 App 自动连回上次的电脑；电脑未开机时可从错误页「返回连接中心」
+- 包信息：应用名「刷题舱」，`applicationId com.quizdeck.app`，最低 Android 8.0（API 26），targetSdk 37；release 包使用本机调试密钥签名（自用侧载，未上架应用商店）
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.6.0.apk`；也可在 GitHub Actions 手动触发「Build Android APK」
+
 ## 架构
 
 ```
@@ -136,13 +145,16 @@ src/
   features/mobile/      移动端连接中心（已保存设备、一键连接、配对码、直达链接）
   components/ ui.tsx    通用 UI 组件
   lib/hosts.ts          已保存主机存储、直达链接解析、主机在线探测
+  lib/platform.ts       原生壳（APK）检测与平台判断
   lib/themes.ts         9 套配色 × 浅色 / 深色主题定义
   index.css             主题 CSS 变量与组件样式
   store.tsx             App 状态、SSE、离线队列、主题、连接中心
-  api.ts                API 客户端
+  api.ts                API 客户端（同源相对路径 / APK 模式下指向所选主机）
 public/                 Web App Manifest、主屏幕图标（PWA）
-tests/                  解析引擎 / 判分 / 掌握度 / CSV / AI(mock) / 样张 / 服务端 API / 已保存主机 测试
-scripts/                样张生成、Electron 构建、截图采集、开发服务
+android/                Android 原生工程（Capacitor 9，含品牌图标/启动图与 Gradle 配置）
+capacitor.config.json   Capacitor 壳配置（内置前端目录、http scheme、cleartext）
+tests/                  解析引擎 / 判分 / 掌握度 / CSV / AI(mock) / 样张 / 服务端 API / 已保存主机 / 原生壳 测试
+scripts/                样张生成、Electron 构建、Android APK 构建、截图采集、开发服务
 ```
 
 ## 快速开始（源码运行）
@@ -167,6 +179,15 @@ npm start              # 启动 Electron 桌面应用
 npm run package        # 产物在 release/QuizDeck Setup x.y.z.exe 与 release/win-unpacked/
 ```
 
+构建 Android APK：
+
+```bash
+npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease → release/QuizDeck-Android-v1.6.0.apk
+```
+
+> 需要 Node.js 24+、JDK 21（`JAVA_HOME`）与 Android SDK（`platforms;android-37`、`build-tools;37.0.0`）。
+> 也可在 GitHub Actions 页面手动触发「Build Android APK」工作流（`.github/workflows/android.yml`，需 Actions 可用）。
+
 > 国内网络下载 Electron 可设置镜像：
 > `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`，
 > `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`
@@ -175,7 +196,7 @@ npm run package        # 产物在 release/QuizDeck Setup x.y.z.exe 与 release/
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：102 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 12 / 已保存主机 6）
+npm test               # Vitest：106 个用例（解析引擎 18 / 判分 7 / 掌握度与题数间隔调度 22 / CSV 7 / AI mock 20 / 样张 10 / 服务端 12 / 已保存主机 7 / 原生壳与 API 基址 3）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -199,10 +220,17 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 
 - 所有数据保存在电脑端用户数据目录（Windows：`%APPDATA%\QuizDeck\`，含 `data.json` 与 `snapshots/`），不向任何第三方上传
 - 只有主动开启「AI 解析」并填写 API Key 时，才会将文档文本发送到你所配置的 AI 接口；Key 只存电脑端且不会回传给手机、不会写入备份文件
-- 手机端不存题目数据，仅保存设备 Token、已保存主机列表与待同步队列
+- 手机端不存题目数据，仅保存设备 Token、已保存主机列表与待同步队列（APK 同样只是瘦客户端，数据都在电脑主机）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.6.0
+- **Android APK**：新增 Capacitor 9 原生壳工程（`android/`）与应用图标 / 启动图，同一套移动端前端离线随 APK 内置；应用名「刷题舱」，`applicationId com.quizdeck.app`，minSdk 26 / targetSdk 37
+- APK 内首次配对：填写「电脑地址 + 6 位配对码」或粘贴直达链接（无需扫码）；连接中心保存多台电脑、实时显示在线状态、点「一键连接」直连并自动重连上次主机
+- 前端 API 层支持主机基址（`getApiBase/setApiBase/apiUrl`）：浏览器与 Electron 桌面端保持同源，APK 模式下 API / SSE / 上传均指向所选电脑主机
+- 新增 `npm run android:apk` 一键构建（`scripts/build-apk.mjs`）与 GitHub Actions 手动工作流；`make-icons.mjs` 同步生成 Android 启动器图标、自适应前景与启动图
+- 新增原生壳与 API 基址等 4 项测试，总测试 106；Electron 桌面端同步升级至 1.6.0
 
 ### v1.5.0
 - **移动端连接中心（免扫码一键连接）**：配对成功后手机自动记住电脑（地址 + 设备凭据）；之后打开首页即见「已保存的设备」列表，实时探测 在线 / 离线 / 配对已失效，点「一键连接」直接进入在线的电脑端，无需再扫码；支持保存多台主机并切换
@@ -255,6 +283,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 扫描件 / 图片型 PDF 不支持（无 OCR，需先转文字型 PDF）
 - 旧版 `.doc` / `.ppt` 请先另存为 `.docx` / `.pptx`
 - 手机端需要与电脑端在同一局域网；局域网 HTTP 非安全上下文，不支持 Service Worker 离线缓存（只做断线队列补传与主屏幕图标）
+- Android APK 为个人侧载包：使用调试密钥签名、未上架应用商店；APK 内暂不支持把 Anki / CSV / JSON 导出保存为手机文件（请在电脑端或手机浏览器中使用）；APK 首次配对需手动输入电脑地址 + 配对码或粘贴直达链接，暂未内置相机扫码
 - 考试进行中刷新页面不会恢复当次考试状态
 
 ## License
