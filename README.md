@@ -110,7 +110,7 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - **Android 17（API 37）本地网络权限（v1.10.1 起）**：APK 以 targetSdk 37 构建，Android 17 起访问局域网必须持有 `ACCESS_LOCAL_NETWORK` 运行时权限（「附近设备」权限组），否则系统静默丢弃所有局域网包（表现为「网络连接失败，请检查与电脑端的连接」，WebView 流量同样继承宿主权限）。现已声明权限并在原生插件 `LocalNetwork`（`android/app/src/main/java/com/quizdeck/app/LocalNetworkPlugin.java`）中提供 `check/request`：首次进入连接中心自动弹系统授权框；被拒后显示「授权本地网络」横幅可重新申请；连接/配对前也会自动确保授权。旧版 APK（≤1.10.0）在 Android 17 手机上需手动安装 1.10.1+
 - **全面屏 / 状态栏安全区适配（v1.10.2 起）**：Android 15+ 强制 edge-to-edge，Capacitor 9 的 SystemBars 在 WebView ≥140 时把状态栏高度通过 `env(safe-area-inset-top)` 交给网页（旧 WebView 由原生补齐内边距，不会重复留白）。已按安全区适配：移动端顶栏（`padding-top: calc(env(safe-area-inset-top) + 0.625rem)`）、吸顶暂无网络提示条、主内容底部留白（避开底部导航 + 手势条）、底部导航 `pb-safe`、连接中心整页安全区、底部抽屉弹窗；并通过 `SystemBars.setStyle` 让状态栏/导航栏图标颜色跟随应用主题（浅色主题深色图标 / 深色主题浅色图标），capacitor.config 增加 SystemBars（style LIGHT、initialViewportFitValueHint cover）
 - **移动端交互与动效（v1.11.0 起）**：全局按钮 / 选项按压回弹反馈与仅桌面（`hover: hover`）生效的悬停样式；移动端切题左右滑动（最后一题不误触交卷/完成）+ 底部大号「上一题 / 下一题」触控按钮（≥46px）；选项按钮答对弹跳 / 答错轻摇微动效与正确性徽标弹入；题目卡片顶部进度条与切题滑入动画；底部导航改为毛玻璃 + 胶囊高亮 + 顶部指示条；答题卡 / 弹窗底部抽屉新增拖拽手柄、支持下滑关闭，并改用 Portal 渲染（不受页面过渡动画的包含块影响）；页面切换淡入上移、连接中心卡片分层入场；移动端输入框 16px 防缩放；支持 `prefers-reduced-motion`
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.11.0.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.12.0.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
 
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
@@ -237,6 +237,14 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、清空记录、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.12.0
+- **移动端首屏精简（自适应信息密度）**：刷题页统计由 2×2 大卡精简为一行数据条（题数 / 已做 / 正确率 / 错题），题目卡与选项整体上移约 100px，单屏可见完整题干 + 全部选项 + 上一题/下一题（桌面端保留 4 格细线 Bento）
+- **统计页 Bento 布局**：桌面端改为 12 列非对称 Bento（复习计划 7 + 掌握度分布 5、各分类正确率 7 + 近 14 天做题量 5，等高对齐），标题补齐 Study Insights 层级；移动端自然堆叠
+- **骨架屏加载**：刷题加载态由转圈改为与题卡同结构的骨架屏（微光呼吸、减少布局跳动）
+- **无障碍增强**：Modal 增加焦点陷阱（Tab 循环）、打开自动聚焦与关闭后还原焦点；新增「跳到主要内容」跳转链接；Toast 区域 `role=status aria-live=polite`；选项补充 `aria-pressed`、题库切换补充 `aria-label`
+- **AI 解析透明化**：导入页选择 AI 解析时展示当前模型与「结果逐题可校对、失败自动回退本地规则」说明
+- 测试 146 项全部通过；APK / 桌面端同步升级至 1.12.0
 
 ### v1.11.0
 - **移动端交互与动效深度优化**
