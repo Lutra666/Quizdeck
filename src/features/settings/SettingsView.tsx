@@ -23,6 +23,8 @@ import { useApp } from '@/store';
 import { api, BACKUP_URL } from '@/api';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { PALETTES, THEME_MODES } from '@/lib/themes';
+import { checkLiveUpdate } from '@/lib/liveUpdate';
+import { isNativeApp } from '@/lib/platform';
 import { AI_PROVIDERS, matchProvider } from '@shared/aiProviders';
 import { cx, Field, Toggle, Spinner } from '@/components/ui';
 
@@ -57,6 +59,8 @@ export function SettingsView() {
   const [qr, setQr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [serverName, setServerName] = useState('');
+  const [updatingUi, setUpdatingUi] = useState(false);
+  const isNative = isNativeApp();
   const [savingName, setSavingName] = useState(false);
 
   const loadNet = useCallback(
@@ -136,6 +140,21 @@ export function SettingsView() {
     } catch {
       toast('复制失败，请检查浏览器剪贴板权限', 'error');
     }
+  };
+
+  const checkUiUpdate = async () => {
+    if (updatingUi) return;
+    setUpdatingUi(true);
+    const r = await checkLiveUpdate({
+      manual: true,
+      onUpdated: () => toast('已下载新界面，正在刷新…', 'ok'),
+    });
+    setUpdatingUi(false);
+    if (r.status === 'up-to-date') toast(`当前界面已是最新版本（v${r.version || me?.version || ''}）`, 'ok');
+    else if (r.status === 'blocked') toast('该更新包此前加载失败已被跳过，请更新 App 安装包', 'error');
+    else if (r.status === 'need-shell') toast(`需要先安装新版 App 才能使用此界面更新（当前壳版本 ${r.shellVersion || '未知'}）`, 'info');
+    else if (r.status === 'unsupported') toast('当前环境不支持界面热更新（浏览器端始终使用电脑端最新界面）', 'info');
+    else if (r.status === 'error') toast(`检查更新失败：${r.message || '未知错误'}`, 'error');
   };
 
   const removeDevice = async (d: DeviceInfo) => {
@@ -345,9 +364,22 @@ export function SettingsView() {
               <span className="text-muted">数据位置</span>
               <span className="font-medium">保存在电脑端，本机不存题目数据</span>
             </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted">界面更新</span>
+              {isNative ? (
+                <button className="btn btn-sm" onClick={() => void checkUiUpdate()} disabled={updatingUi}>
+                  {updatingUi ? <Spinner className="w-3.5 h-3.5" /> : <RefreshCw className="w-3.5 h-3.5" />} 检查更新
+                </button>
+              ) : (
+                <span className="font-medium">跟随电脑端实时更新</span>
+              )}
+            </div>
           </div>
           <div className="text-xs text-muted leading-relaxed">
             当前为移动端瘦客户端：可以刷题、查看统计与题库、上传文档给电脑端解析入库；删除题库、修改题目、系统设置与备份请在电脑端操作。
+            {isNative
+              ? '连接电脑时会自动把界面同步为电脑端最新版（下载校验失败不生效，坏包下次启动自动回滚），也可点上方「检查更新」手动同步。'
+              : '界面由电脑端实时提供，电脑端升级后刷新页面即最新。'}
           </div>
           <button
             className="btn btn-danger btn-sm"

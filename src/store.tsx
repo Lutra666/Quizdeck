@@ -9,6 +9,7 @@ import { getPalette, migrateUiPrefs, normalizePaletteId, resolveMode } from './l
 import { normalizeHostInput, saveHost } from './lib/hosts';
 import type { SavedHost } from './lib/hosts';
 import { isNativeApp } from './lib/platform';
+import { autoCheckLiveUpdate, markAppReady } from './lib/liveUpdate';
 import type { ThemeMode, UiPrefs } from './lib/themes';
 
 export type ViewName = 'practice' | 'banks' | 'bank' | 'import' | 'stats' | 'settings';
@@ -406,6 +407,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           b.banks[0]?.id ||
           '';
         if (pick) await loadBank(pick);
+        // APK 原生壳：连接成功后静默检查主机上的前端热更新包（浏览器/桌面端为空操作）
+        void autoCheckLiveUpdate();
       } catch (e) {
         setBootError((e as Error).message || '加载数据失败');
       }
@@ -472,7 +475,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         setBootError((e as Error).message || '无法连接电脑端服务');
       } finally {
-        if (!cancelled) setBooted(true);
+        if (!cancelled) {
+          setBooted(true);
+          // APK 原生壳：告知热更新插件本次界面已正常启动（未按时 ready 的坏包会在下次启动自动回滚）
+          void markAppReady();
+        }
       }
     })();
     return () => {
