@@ -61,7 +61,7 @@ export function Modal({
         {(title || dismissible) && (
           <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-line shrink-0">
             <div className="min-w-0">
-              {title && <div className="font-serif text-base font-semibold leading-snug tracking-wide">{title}</div>}
+              {title && <div className="font-display text-base font-bold leading-snug">{title}</div>}
               {subtitle && <div className="text-xs text-muted mt-0.5">{subtitle}</div>}
             </div>
             {dismissible && (

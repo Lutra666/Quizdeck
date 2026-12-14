@@ -270,7 +270,7 @@ export function SettingsView() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="font-serif text-xl font-bold tracking-wide">{isLocal ? '设置' : '我的'}</h1>
+        <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">{isLocal ? '设置' : '我的'}</h1>
         <p className="text-sm text-muted mt-0.5">
           {isLocal ? '外观、局域网连接、AI 解析与数据备份' : '连接状态与外观偏好'}
         </p>

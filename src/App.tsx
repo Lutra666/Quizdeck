@@ -87,7 +87,7 @@ function BootSplash() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-muted">
       <div className="seal w-14 h-14 text-2xl">题</div>
-      <div className="font-serif text-lg font-bold text-ink tracking-[0.2em] pl-[0.2em]">刷题舱</div>
+      <div className="font-display text-2xl font-extrabold text-ink tracking-tight">刷题舱</div>
       <div className="flex items-center gap-2 text-sm">
         <Spinner /> 正在启动…
       </div>
@@ -163,7 +163,7 @@ function MainLayout() {
         <div className="flex items-center gap-2.5 px-2 mb-6">
           <div className="seal w-9 h-9 text-lg shrink-0">题</div>
           <div className="min-w-0">
-            <div className="font-serif font-bold text-[17px] leading-tight tracking-[0.12em]">刷题舱</div>
+            <div className="font-display font-extrabold text-[18px] leading-tight tracking-tight">刷题舱</div>
             <div className="text-[10px] text-muted tracking-[0.16em] uppercase mt-0.5">QuizDeck · {isLocal ? '主机' : '移动端'}</div>
           </div>
         </div>
@@ -211,7 +211,7 @@ function MainLayout() {
         <header className="md:hidden sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-line px-4 py-2.5 flex items-center gap-2.5">
           <div className="seal w-8 h-8 text-base shrink-0">题</div>
           <div className="min-w-0 flex-1">
-            <div className="font-serif text-[15px] font-bold leading-tight tracking-[0.12em]">刷题舱</div>
+            <div className="font-display text-[16px] font-extrabold leading-tight tracking-tight">刷题舱</div>
             <div className="text-[11px] text-muted truncate">
               {isLocal ? '电脑主机' : me?.serverName ? `已连接：${me.serverName}` : ''}
             </div>

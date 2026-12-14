@@ -96,7 +96,7 @@ function DailyGoalCard() {
           ) : (
             <>
               <div className="text-right">
-                <span className="font-serif text-2xl font-extrabold tabular-nums">{answered}</span>
+                <span className="font-display text-[1.7rem] font-extrabold tabular-nums tracking-tight">{answered}</span>
                 <span className="text-sm text-muted"> / {goal} 题</span>
               </div>
               {isLocal && (
@@ -260,7 +260,7 @@ export function StatsView() {
     return (
       <div className="space-y-3.5">
         <div>
-          <h1 className="font-serif text-xl font-bold tracking-wide">学习统计</h1>
+          <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">学习统计</h1>
           <p className="text-sm text-muted mt-0.5">当前题库：{bank.name}</p>
         </div>
         <DailyGoalCard />
@@ -291,14 +291,14 @@ export function StatsView() {
           <div className="flex items-center gap-2 text-muted text-xs">
             <Activity className="w-3.5 h-3.5" /> 累计答题
           </div>
-          <div className="font-serif text-2xl font-extrabold tabular-nums mt-1.5">{data.attempts}</div>
+          <div className="font-display text-[1.7rem] font-extrabold tabular-nums tracking-tight mt-1.5">{data.attempts}</div>
           <div className="text-[11px] text-muted mt-0.5">答对 {data.correct} 次</div>
         </div>
         <div className="card p-4">
           <div className="flex items-center gap-2 text-muted text-xs">
             <Target className="w-3.5 h-3.5" /> 正确率
           </div>
-          <div className="font-serif text-2xl font-extrabold tabular-nums mt-1.5 text-primary">{data.acc}%</div>
+          <div className="font-display text-[1.7rem] font-extrabold tabular-nums tracking-tight mt-1.5 text-primary">{data.acc}%</div>
           <div className="h-1.5 rounded-full bg-surface2 border border-line overflow-hidden mt-2">
             <div className="h-full bg-primary rounded-full" style={{ width: `${data.acc}%` }} />
           </div>
@@ -307,7 +307,7 @@ export function StatsView() {
           <div className="flex items-center gap-2 text-muted text-xs">
             <Layers className="w-3.5 h-3.5" /> 覆盖率
           </div>
-          <div className="font-serif text-2xl font-extrabold tabular-nums mt-1.5">{data.coverage}%</div>
+          <div className="font-display text-[1.7rem] font-extrabold tabular-nums tracking-tight mt-1.5">{data.coverage}%</div>
           <div className="text-[11px] text-muted mt-0.5">
             已做 {data.answered} / {data.total} 题
           </div>
@@ -316,7 +316,7 @@ export function StatsView() {
           <div className="flex items-center gap-2 text-muted text-xs">
             <CheckCircle2 className="w-3.5 h-3.5" /> 已掌握
           </div>
-          <div className="font-serif text-2xl font-extrabold tabular-nums mt-1.5 text-ok">{data.mastery.mastered}</div>
+          <div className="font-display text-[1.7rem] font-extrabold tabular-nums tracking-tight mt-1.5 text-ok">{data.mastery.mastered}</div>
           <div className="text-[11px] text-muted mt-0.5">复习间隔达到 {REVIEW_INTERVALS[MASTERED_STAGE]} 题及以上</div>
         </div>
       </div>

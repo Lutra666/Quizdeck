@@ -170,7 +170,7 @@ export function QuestionCard({
         )}
       </div>
 
-      <div className="font-serif text-[1.1rem] sm:text-[1.22rem] font-semibold leading-relaxed mb-4 tracking-[0.01em]">
+      <div className="font-display text-[1.08rem] sm:text-[1.2rem] font-bold leading-relaxed mb-4 tracking-[0.005em]">
         <RichText text={q.stem} />
       </div>
 

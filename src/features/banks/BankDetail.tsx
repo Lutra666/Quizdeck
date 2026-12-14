@@ -162,7 +162,7 @@ export function BankDetail({ id }: { id: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-serif text-xl font-bold break-all tracking-wide">{detail.name}</h1>
+            <h1 className="font-display text-[1.45rem] font-extrabold break-all tracking-tight">{detail.name}</h1>
             {detail.builtin && <span className="chip bg-primarysoft text-primaryink">内置</span>}
             {active && (
               <span className="chip bg-oksoft text-okink inline-flex items-center gap-1">

@@ -270,7 +270,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
           </button>
         </div>
         <div>
-          <h1 className="font-serif text-xl font-bold tracking-wide">导入文档 · 自动识别题库</h1>
+          <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">导入文档 · 自动识别题库</h1>
           <p className="text-sm text-muted mt-0.5">
             上传 PDF / Word(.docx) / PPT(.pptx) / TXT / MD / CSV，电脑端自动切题、判断题型、提取答案与解析，校对后一键入库。
           </p>
@@ -417,7 +417,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="font-serif text-xl font-bold tracking-wide">解析结果校对</h1>
+          <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">解析结果校对</h1>
           <p className="text-sm text-muted mt-0.5">
             来源：{sources.join('、')} · 共识别 {parsed.length} 题，其中 {validCount} 题可直接入库
             {issueCount > 0 && <span className="text-warnink"> · {issueCount} 题需校对</span>}

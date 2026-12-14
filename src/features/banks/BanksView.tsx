@@ -107,7 +107,7 @@ export function BanksView() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-xl font-bold tracking-wide">题库</h1>
+          <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">题库</h1>
           <p className="text-sm text-muted mt-0.5">
             {isLocal
               ? '导入 PDF / Word / PPT / TXT / CSV 自动识别题目，或管理已有题库；点击「设为当前」切换刷题题库。'

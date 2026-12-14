@@ -712,7 +712,7 @@ export function PracticeView() {
                 i >= 2 && 'border-t sm:border-t-0 border-line'
               )}
             >
-              <div className={cx('font-serif text-[1.35rem] font-bold tabular-nums leading-none', s.cls)}>{s.value}</div>
+              <div className={cx('font-display text-[1.45rem] font-extrabold tabular-nums leading-none tracking-tight', s.cls)}>{s.value}</div>
               <div className="text-[11px] text-muted mt-1.5">{s.label}</div>
             </div>
           ))}
@@ -950,7 +950,7 @@ function ExamResultView({
     <div className="card p-4 sm:p-7">
       <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
         <ProgressRing value={result.score} size={148} stroke={12} color={result.score >= 60 ? 'var(--ok)' : 'var(--bad)'}>
-          <div className="font-serif text-3xl font-extrabold tabular-nums">{result.score}</div>
+          <div className="font-display text-3xl font-extrabold tabular-nums">{result.score}</div>
           <div className="text-[11px] text-muted">得分（百分制）</div>
         </ProgressRing>
         <div className="flex-1 w-full">
@@ -1028,7 +1028,7 @@ function ReviewSummaryView({
     <div className="card p-4 sm:p-7">
       <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-8">
         <ProgressRing value={acc} size={140} stroke={12} color={acc >= 60 ? 'var(--ok)' : 'var(--warn)'}>
-          <div className="font-serif text-2xl font-extrabold tabular-nums">
+          <div className="font-display text-2xl font-extrabold tabular-nums">
             {summary.correct}/{summary.total}
           </div>
           <div className="text-[11px] text-muted">本轮答对</div>

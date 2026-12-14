@@ -322,8 +322,8 @@ html[data-theme="paper"] {
   --color-seal: var(--seal);
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-lg);
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, "Times New Roman", serif;
+  --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-display: "Archivo", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
 }
 
@@ -347,6 +347,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  letter-spacing: 0.005em;
 }
 
 ::selection {
@@ -376,9 +377,9 @@ body {
   justify-content: center;
   background: var(--seal);
   color: var(--on-seal, #fff);
-  font-family: var(--font-serif);
-  font-weight: 700;
-  border-radius: 5px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  border-radius: 7px;
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28);
   line-height: 1;
   user-select: none;

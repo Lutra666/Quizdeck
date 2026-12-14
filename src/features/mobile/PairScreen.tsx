@@ -21,7 +21,7 @@ export function PairScreen() {
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center text-center mb-6">
           <div className="seal w-14 h-14 text-2xl mb-3">题</div>
-          <h1 className="font-serif text-2xl font-bold tracking-[0.18em] pl-[0.18em]">刷题舱</h1>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight">刷题舱</h1>
           <p className="text-[11px] text-muted mt-1.5 tracking-[0.18em] uppercase">QuizDeck · 连接到电脑端主机</p>
         </div>
 
