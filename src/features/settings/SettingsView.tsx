@@ -17,6 +17,7 @@ import {
   Unplug,
   CheckCircle2,
   Link2,
+  Zap,
 } from 'lucide-react';
 import type { DeviceInfo, NetworkInfo } from '@shared/types';
 import { useApp } from '@/store';
@@ -56,6 +57,8 @@ export function SettingsView() {
     resolvedMode,
     fontScale,
     setFontScale,
+    autoNext,
+    setAutoNext,
     activeBankId,
     bank,
     disconnect,
@@ -595,6 +598,25 @@ export function SettingsView() {
             ))}
           </div>
           <span className="text-xs text-muted ml-1">切换后全局立即生效</span>
+        </div>
+      </div>
+
+      {/* 刷题偏好 */}
+      <div className="card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Zap className="w-4 h-4 text-primary" /> 刷题偏好
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">答对后自动进入下一题</div>
+            <div className="text-xs text-muted mt-0.5 leading-relaxed">
+              答对约 0.6 秒后自动跳到下一题；答错会停留在本题，方便看完解析后再继续。
+            </div>
+          </div>
+          <Toggle checked={autoNext} onChange={setAutoNext} />
+        </div>
+        <div className="text-[11px] text-muted leading-relaxed">
+          刷题与模拟考试期间会自动保持屏幕常亮（支持的设备）；原生 App 中答对 / 答错会有轻震动反馈。
         </div>
       </div>
 

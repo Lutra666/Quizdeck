@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, X, RotateCcw, Star, Lightbulb, Send } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, X, RotateCcw, Star, Lightbulb, Send, BookMarked } from 'lucide-react';
 import type { Question, QuestionRecord } from '@shared/types';
 import { LETTERS, TYPE_LABEL, MASTERY_LABEL } from '@shared/constants';
 import { masteryOf, nextReviewLabel, normalizeRecord } from '@shared/mastery';
@@ -61,6 +61,9 @@ export interface QuestionCardProps {
   onRedo: () => void;
   onToggleFav: () => void;
   onSelfEval?: () => void;
+  /** 错题本模式：单题「移出错题本 / 加入错题本」按钮 */
+  wrongActionLabel?: string;
+  onWrongAction?: () => void;
 }
 
 export function QuestionCard({
@@ -81,6 +84,8 @@ export function QuestionCard({
   onRedo,
   onToggleFav,
   onSelfEval,
+  wrongActionLabel,
+  onWrongAction,
 }: QuestionCardProps) {
   const [multiSel, setMultiSel] = useState<number[]>([]);
   const [fillText, setFillText] = useState('');
@@ -142,6 +147,31 @@ export function QuestionCard({
     onSubmit(fillText.trim());
   };
 
+  // 多选题键盘提交：Enter 提交（焦点在选项上时也提交已选答案）；空格在非按钮焦点下提交
+  useEffect(() => {
+    if (isExam || answered || q.type !== 'multi') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === 'Enter') {
+        if (!multiSel.length) return;
+        e.preventDefault();
+        submitMulti();
+      } else if (e.key === ' ') {
+        // 焦点在按钮/链接上时保留空格的原生激活行为
+        const focused = document.activeElement as HTMLElement | null;
+        if (focused && (focused.tagName === 'BUTTON' || focused.tagName === 'A')) return;
+        if (!multiSel.length) return;
+        e.preventDefault();
+        submitMulti();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   return (
     <div className="card p-4 sm:p-6 animate-question">
       <div className="flex items-center justify-between gap-2 mb-3">
@@ -159,14 +189,27 @@ export function QuestionCard({
           )}
         </div>
         {!isExam && (
-          <button
-            className={cx('btn btn-sm shrink-0', fav && '!text-warnink !border-warn/60 !bg-warnsoft')}
-            onClick={onToggleFav}
-            title="收藏本题"
-          >
-            <Star className={cx('w-3.5 h-3.5', fav && 'animate-badge')} fill={fav ? 'currentColor' : 'none'} />
-            {fav ? '已收藏' : '收藏'}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {wrongActionLabel && onWrongAction && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onWrongAction}
+                title={wrongActionLabel}
+              >
+                <BookMarked className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{wrongActionLabel}</span>
+              </button>
+            )}
+            <button
+              className={cx('btn btn-sm', fav && '!text-warnink !border-warn/60 !bg-warnsoft')}
+              onClick={onToggleFav}
+              title="收藏本题"
+            >
+              <Star className={cx('w-3.5 h-3.5', fav && 'animate-badge')} fill={fav ? 'currentColor' : 'none'} />
+              {fav ? '已收藏' : '收藏'}
+            </button>
+          </div>
         )}
       </div>
 

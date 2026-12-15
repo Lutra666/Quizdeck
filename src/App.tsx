@@ -131,7 +131,7 @@ function MainLayout() {
   let content: React.ReactNode = null;
   if (view === 'practice') {
     if (app.bank && app.bank.id === activeBankId) {
-      content = <PracticeView key={activeBankId} />;
+      content = <PracticeView key={activeBankId} preset={app.viewParam} />;
     } else if (app.bootError) {
       content = <div className="card p-8 text-center text-sm text-muted">题库加载失败：{app.bootError}</div>;
     } else {
@@ -248,7 +248,7 @@ function MainLayout() {
           </div>
         )}
 
-        <main id="main-content" className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb app-main-safe">
+        <main id="main-content" className="flex-1 w-full max-w-4xl xl:max-w-[1120px] mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb app-main-safe">
           <div key={`${view}|${app.viewParam || ''}`} className="animate-screen">
             {content}
           </div>

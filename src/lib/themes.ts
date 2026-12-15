@@ -109,6 +109,8 @@ export interface UiPrefs {
   palette: string;
   mode: ThemeMode;
   fontScale: 0 | 1 | 2;
+  /** 答对后自动进入下一题（延迟 0.6s）；答错停留查看解析 */
+  autoNext: boolean;
 }
 
 /** 旧版 theme id（配色与明暗耦合）→ { palette, mode } */
@@ -135,10 +137,11 @@ const LEGACY_THEME_MAP: Record<string, { palette: string; mode: ThemeMode }> = {
 
 /** 读取/迁移本地外观设置：新格式 { palette, mode, fontScale }，兼容旧 { theme, fontScale } */
 export function migrateUiPrefs(raw: unknown): UiPrefs {
-  const out: UiPrefs = { palette: DEFAULT_PALETTE, mode: DEFAULT_MODE, fontScale: 1 };
+  const out: UiPrefs = { palette: DEFAULT_PALETTE, mode: DEFAULT_MODE, fontScale: 1, autoNext: false };
   if (!raw || typeof raw !== 'object') return out;
   const r = raw as Record<string, unknown>;
   if (r.fontScale === 0 || r.fontScale === 2) out.fontScale = r.fontScale;
+  if (r.autoNext === true) out.autoNext = true;
   if (typeof r.palette === 'string' && PALETTE_IDS.includes(r.palette)) {
     out.palette = r.palette;
     out.mode = r.mode === 'dark' || r.mode === 'auto' || r.mode === 'light' ? r.mode : 'light';

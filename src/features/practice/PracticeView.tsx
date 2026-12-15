@@ -22,20 +22,26 @@ import { gradeAnswer } from '@shared/grade';
 import {
   applyAnswer,
   countDue,
+  isCurrentWrong,
+  isHistoryWrong,
   normalizeRecord,
   pickReviewSession,
   REVIEW_SESSION_MAX,
   totalAttempts,
 } from '@shared/mastery';
+import { questionsToAnkiCSV, questionsToWrongPaper } from '@shared/csv';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { RichText } from '@/lib/rich';
-import { formatDuration, shuffle } from '@/lib/format';
+import { formatDuration, shuffle, downloadText } from '@/lib/format';
+import { useWakeLock } from '@/lib/wakeLock';
+import { hapticCorrect, hapticWrong } from '@/lib/haptics';
 import { cx, Modal, ProgressRing, EmptyState } from '@/components/ui';
 import { QuestionCard, answerDisplay, correctDisplay } from './QuestionCard';
 import type { AnsweredState } from './QuestionCard';
 import { AnswerSheet } from './AnswerSheet';
 import type { SheetStatus } from './AnswerSheet';
+import { WrongBookBatchModal } from './WrongBookBatchModal';
 
 const MODE_ICONS: Record<PracticeMode, React.ReactNode> = {
   practice: <ListOrdered className="w-4 h-4" />,
@@ -85,6 +91,8 @@ interface ReviewSummaryData {
   /** 本轮因错题/到期回归重做而追加的题次数 */
   requeued: number;
   wrong: { q: Question; status: 'wrong' | 'skipped' }[];
+  /** 本轮曾答错或最终未对的题目（即使当轮已订正，也可一键重练） */
+  missed: Question[];
 }
 
 function hasAnswerValue(a: unknown): boolean {
@@ -103,21 +111,38 @@ function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-export function PracticeView() {
-  const { bank, progress, submitAnswers, toggleFav, toast, confirm } = useApp();
+export function PracticeView({ preset }: { preset?: string | null }) {
+  const { bank, progress, submitAnswers, toggleFav, setWrongMark, toast, confirm, autoNext } = useApp();
 
-  const initialRef = useRef<{ mode: PracticeMode; tag: string; index: number | null } | null>(null);
+  const initialRef = useRef<{ mode: PracticeMode; tag: string; index: number | null; wantsReview: boolean } | null>(null);
   if (initialRef.current === null) {
-    const lp = progress?.lastPos;
     let m: PracticeMode = 'practice';
     let t = 'ALL';
     let idx: number | null = null;
-    if (lp && (lp.mode === 'practice' || lp.mode === 'wrong' || lp.mode === 'fav')) {
-      m = lp.mode as PracticeMode;
-      t = lp.tag === 'ALL' || bank?.questions.some((q) => q.tag === lp.tag) ? lp.tag : 'ALL';
-      idx = lp.index;
+    let wantsReview = false;
+    if (preset) {
+      // 统计页等入口带入的预置参数：mode=review|wrong|... & tag=分类
+      try {
+        const sp = new URLSearchParams(preset.startsWith('?') ? preset.slice(1) : preset);
+        const pm = sp.get('mode');
+        if (pm && ['practice', 'random', 'wrong', 'fav', 'review'].includes(pm)) {
+          m = pm as PracticeMode;
+          wantsReview = pm === 'review';
+        }
+        const pt = sp.get('tag');
+        if (pt) t = pt;
+      } catch {
+        /* ignore */
+      }
+    } else {
+      const lp = progress?.lastPos;
+      if (lp && (lp.mode === 'practice' || lp.mode === 'wrong' || lp.mode === 'fav')) {
+        m = lp.mode as PracticeMode;
+        t = lp.tag === 'ALL' || bank?.questions.some((q) => q.tag === lp.tag) ? lp.tag : 'ALL';
+        idx = lp.index;
+      }
     }
-    initialRef.current = { mode: m, tag: t, index: idx };
+    initialRef.current = { mode: m, tag: t, index: idx, wantsReview };
   }
 
   const [mode, setMode] = useState<PracticeMode>(initialRef.current.mode);
@@ -128,9 +153,19 @@ export function PracticeView() {
   const [redoIds, setRedoIds] = useState<Record<string, number>>({});
   const [redoReviewTick, setRedoReviewTick] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [wrongScope, setWrongScope] = useState<'current' | 'past'>('current');
+  const [wrongSort, setWrongSort] = useState<'count' | 'recent'>('count');
+  const [wrongTick, setWrongTick] = useState(0);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [swipeHint, setSwipeHint] = useState<0 | -1 | 1>(0);
 
   const [reviewSession, setReviewSession] = useState<ReviewSession | null>(null);
   const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData | null>(null);
+
+  const swipeRef = useRef<HTMLDivElement | null>(null);
+  const swipeHintRef = useRef<0 | -1 | 1>(0);
+  const autoNextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const goNextRef = useRef<() => void>(() => {});
 
   const [exam, setExam] = useState<ExamState | null>(null);
   const [examResult, setExamResult] = useState<ExamResultData | null>(null);
@@ -155,15 +190,27 @@ export function PracticeView() {
     const pr = progressRef.current;
     let list = bank.questions;
     if (tag !== 'ALL') list = list.filter((q) => q.tag === tag);
-    if (mode === 'wrong') list = list.filter((q) => pr?.records[q.id]?.lastCorrect === false);
-    else if (mode === 'fav') list = list.filter((q) => pr?.favIds.includes(q.id));
+    if (mode === 'wrong') {
+      const recs = pr?.records ?? {};
+      list = list.filter((q) => (wrongScope === 'current' ? isCurrentWrong(recs[q.id]) : isHistoryWrong(recs[q.id])));
+      list = list.slice().sort((a, b) => {
+        const ra = recs[a.id];
+        const rb = recs[b.id];
+        const ca = ra?.wrongCount ?? 0;
+        const cb = rb?.wrongCount ?? 0;
+        const ta = ra?.lastAt ?? 0;
+        const tb = rb?.lastAt ?? 0;
+        if (wrongSort === 'recent') return tb - ta || cb - ca;
+        return cb - ca || tb - ta;
+      });
+    } else if (mode === 'fav') list = list.filter((q) => pr?.favIds.includes(q.id));
     else if (mode === 'random') list = shuffle(list);
     setSnapshot(list);
     const pi = pendingIndexRef.current;
     pendingIndexRef.current = null;
     setIndex(pi !== null ? Math.min(Math.max(0, pi), Math.max(0, list.length - 1)) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bankVersion, mode, tag, enterNonce]);
+  }, [bankVersion, mode, tag, enterNonce, wrongScope, wrongSort, wrongTick]);
 
   const order: Question[] = useMemo(() => {
     if (mode === 'review') return reviewSession?.questions ?? [];
@@ -202,14 +249,31 @@ export function PracticeView() {
 
   /* ---------- 模式切换 ---------- */
 
+  const clearAutoNext = useCallback(() => {
+    if (autoNextTimerRef.current) {
+      clearTimeout(autoNextTimerRef.current);
+      autoNextTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => () => clearAutoNext(), [clearAutoNext]);
+  const scheduleAutoNext = useCallback(() => {
+    if (!autoNext) return;
+    clearAutoNext();
+    autoNextTimerRef.current = setTimeout(() => {
+      autoNextTimerRef.current = null;
+      goNextRef.current?.();
+    }, 650);
+  }, [autoNext, clearAutoNext]);
+
   const startReview = useCallback(
-    (t: string) => {
+    (t: string): boolean => {
       const b = bankRef.current;
-      if (!b) return;
+      if (!b) return false;
+      clearAutoNext();
       const pick = pickReviewSession(b.questions, progressRef.current?.records ?? {}, t, REVIEW_SIZE);
       if (!pick.questions.length) {
         toast('当前分类下没有到期复习题，也没有新题', 'info');
-        return;
+        return false;
       }
       setReviewSession({ questions: pick.questions, answers: {}, records: {}, initialDue: pick.dueCount, initialNew: pick.newCount });
       setReviewSummary(null);
@@ -219,15 +283,27 @@ export function PracticeView() {
       if (pick.dueCount > 0) {
         toast(`本轮安排：到期复习 ${pick.dueCount} 题${pick.newCount > 0 ? ` + 新题 ${pick.newCount} 题` : ''}`, 'info');
       }
+      return true;
     },
-    [toast]
+    [toast, clearAutoNext]
   );
+
+  // 从统计页等入口带参数进入（例如 mode=review&tag=分类）：挂载后自动开始智能复习
+  const presetStartedRef = useRef(false);
+  useEffect(() => {
+    if (presetStartedRef.current) return;
+    if (initialRef.current?.wantsReview) {
+      presetStartedRef.current = true;
+      if (!startReview(initialRef.current.tag)) setMode('practice');
+    }
+  }, [startReview]);
 
   const enterMode = (m: PracticeMode) => {
     if (m === 'exam') {
       setExamStartOpen(true);
       return;
     }
+    clearAutoNext();
     if (m === 'review') {
       startReview(tag);
       return;
@@ -240,6 +316,7 @@ export function PracticeView() {
   };
 
   const changeTag = (t: string) => {
+    clearAutoNext();
     setTag(t);
     setEnterNonce((n) => n + 1);
     setRedoIds({});
@@ -248,8 +325,11 @@ export function PracticeView() {
   /* ---------- 作答 ---------- */
 
   const handleAnswer = async (question: Question, answer: unknown, selfCorrect = false) => {
+    const correctNow = selfCorrect || gradeAnswer(question, answer);
+    if (correctNow) hapticCorrect();
+    else hapticWrong();
     if (mode === 'review') {
-      const correct = selfCorrect || gradeAnswer(question, answer);
+      const correct = correctNow;
       const recs = progressRef.current?.records ?? {};
       const seqAfter = totalAttempts(recs) + 1;
       const newRec = applyAnswer(recs[question.id], correct, answer, Date.now(), seqAfter);
@@ -282,6 +362,7 @@ export function PracticeView() {
         return { ...prev, answers, records, questions };
       });
       void submitAnswers([{ questionId: question.id, answer, selfCorrect }]);
+      if (correct) scheduleAutoNext();
       return;
     }
     await submitAnswers([{ questionId: question.id, answer, selfCorrect }]);
@@ -291,6 +372,7 @@ export function PracticeView() {
       delete next[question.id];
       return next;
     });
+    if (correctNow) scheduleAutoNext();
   };
 
   const handleSelfEval = (question: Question) => {
@@ -300,6 +382,7 @@ export function PracticeView() {
   };
 
   const handleRedo = (question: Question) => {
+    clearAutoNext();
     if (mode === 'review') {
       setReviewSession((prev) => {
         if (!prev) return prev;
@@ -332,6 +415,7 @@ export function PracticeView() {
   const startExam = (count: number) => {
     const b = bankRef.current;
     if (!b) return;
+    clearAutoNext();
     const poolSrc = tag === 'ALL' ? b.questions : b.questions.filter((x) => x.tag === tag);
     const pool = shuffle(poolSrc);
     const qs = pool.slice(0, Math.max(1, Math.min(count, pool.length)));
@@ -409,6 +493,7 @@ export function PracticeView() {
   const finishReview = () => {
     const s = reviewSession;
     if (!s) return;
+    clearAutoNext();
     // 同一道题可能多次回归重做：汇总按去重后的题目计，取最后一次已作答的结果
     const orderUniq: Question[] = [];
     const latestAnswer: Record<string, AnsweredState | null> = {};
@@ -421,24 +506,38 @@ export function PracticeView() {
       if (a) latestAnswer[question.id] = a;
     });
     const wrong: ReviewSummaryData['wrong'] = [];
+    const anyWrong = new Set<string>();
     let correct = 0;
     for (const question of orderUniq) {
       const a = latestAnswer[question.id];
       if (a?.correct) correct++;
       else wrong.push({ q: question, status: a ? 'wrong' : 'skipped' });
     }
+    s.questions.forEach((question, i) => {
+      const a = s.answers[i];
+      if (a && !a.correct) anyWrong.add(question.id);
+    });
+    const missed = orderUniq.filter((question) => {
+      const a = latestAnswer[question.id];
+      return anyWrong.has(question.id) || !a?.correct;
+    });
     setReviewSummary({
       total: orderUniq.length,
       correct,
       requeued: Math.max(0, s.questions.length - orderUniq.length),
       wrong,
+      missed,
     });
   };
 
   /* ---------- 导航 ---------- */
 
-  const goPrev = () => setIndex((i) => Math.max(0, i - 1));
+  const goPrev = () => {
+    clearAutoNext();
+    setIndex((i) => Math.max(0, i - 1));
+  };
   const goNext = () => {
+    clearAutoNext();
     if (mode === 'review') {
       if (index >= order.length - 1) finishReview();
       else setIndex((i) => i + 1);
@@ -452,9 +551,24 @@ export function PracticeView() {
     if (index < order.length - 1) setIndex((i) => i + 1);
     else toast('已经是最后一题', 'info');
   };
+  goNextRef.current = goNext;
 
-  /* ---------- 移动端左右滑动切题 ---------- */
-  const touchRef = useRef<{ x: number; y: number } | null>(null);
+  /* ---------- 移动端左右滑动切题（跟手位移 + 边缘箭头提示） ---------- */
+  const touchRef = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
+  const setSwipeHintSafe = (h: 0 | -1 | 1) => {
+    if (swipeHintRef.current !== h) {
+      swipeHintRef.current = h;
+      setSwipeHint(h);
+    }
+  };
+  const resetSwipeVisual = () => {
+    const el = swipeRef.current;
+    if (el) {
+      el.style.transition = 'transform 0.16s ease';
+      el.style.transform = 'translateX(0)';
+    }
+    setSwipeHintSafe(0);
+  };
   const onCardTouchStart = (e: React.TouchEvent) => {
     const target = e.target as HTMLElement | null;
     if (e.touches.length !== 1 || (target && target.closest && target.closest('input, textarea, select'))) {
@@ -462,12 +576,34 @@ export function PracticeView() {
       return;
     }
     const t = e.touches[0];
-    touchRef.current = { x: t.clientX, y: t.clientY };
+    touchRef.current = { x: t.clientX, y: t.clientY, horizontal: null };
+    const el = swipeRef.current;
+    if (el) el.style.transition = 'none';
+  };
+  const onCardTouchMove = (e: React.TouchEvent) => {
+    const start = touchRef.current;
+    if (!start) return;
+    const t = e.touches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (start.horizontal === null) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      start.horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
+    }
+    if (!start.horizontal) return;
+    const canGo = dx < 0 ? index < order.length - 1 : index > 0;
+    const limited = Math.max(-96, Math.min(96, dx * 0.5));
+    const offset = canGo ? limited : limited * 0.18;
+    const el = swipeRef.current;
+    if (el) el.style.transform = `translateX(${offset}px)`;
+    setSwipeHintSafe(!canGo ? 0 : offset < -22 ? 1 : offset > 22 ? -1 : 0);
   };
   const onCardTouchEnd = (e: React.TouchEvent) => {
     const start = touchRef.current;
     touchRef.current = null;
     const t = e.changedTouches[0];
+    resetSwipeVisual();
     if (!start || !t) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
@@ -479,11 +615,16 @@ export function PracticeView() {
       goPrev();
     }
   };
+  const onCardTouchCancel = () => {
+    touchRef.current = null;
+    resetSwipeVisual();
+  };
 
   /* ---------- 键盘快捷键 ---------- */
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (document.querySelector('[role="dialog"]')) return;
@@ -526,7 +667,11 @@ export function PracticeView() {
 
   const wrongCount = useMemo(() => {
     if (!bank || !progress) return 0;
-    return bank.questions.filter((x) => progress.records[x.id]?.lastCorrect === false).length;
+    return bank.questions.filter((x) => isCurrentWrong(progress.records[x.id])).length;
+  }, [bank, progress]);
+  const historyWrongCount = useMemo(() => {
+    if (!bank || !progress) return 0;
+    return bank.questions.filter((x) => isHistoryWrong(progress.records[x.id])).length;
   }, [bank, progress]);
   const favCount = progress?.favIds.length ?? 0;
   const seqNow = totalAttempts(progress?.records);
@@ -556,7 +701,7 @@ export function PracticeView() {
           done++;
           correctSum += rec.correct;
           attempts += rec.attempts;
-          if (rec.lastCorrect === false) wrong++;
+          if (isCurrentWrong(rec)) wrong++;
         }
       }
     }
@@ -585,17 +730,56 @@ export function PracticeView() {
   const showExamResult = mode === 'exam' && !!examResult;
   const showReviewSummary = mode === 'review' && !!reviewSummary;
 
+  // 刷题 / 考试期间保持屏幕常亮，避免做一半锁屏
+  useWakeLock(!!q && !showExamResult && !showReviewSummary);
+
+  const handleWrongMark = async (questionId: string, mark: 'in' | 'out') => {
+    pendingIndexRef.current = index;
+    await setWrongMark(questionId, mark);
+    setWrongTick((n) => n + 1);
+    toast(mark === 'out' ? '已移出错题本（归入已纠正）' : '已重新加入错题本', 'ok');
+  };
+
+  const exportWrongAnki = () => {
+    if (!bank || !order.length) return;
+    downloadText(`错题_Anki_${bank.name}.csv`, questionsToAnkiCSV(order));
+    toast(`已导出 ${order.length} 道错题（Anki 卡片 CSV）`, 'ok');
+  };
+
+  const exportWrongPaper = () => {
+    if (!bank || !order.length) return;
+    downloadText(`错题卷_${bank.name}.md`, questionsToWrongPaper(order), 'text/markdown;charset=utf-8');
+    toast(`已生成错题卷（${order.length} 题，后半部分为答案解析）`, 'ok');
+  };
+
+  const applyBatchWrongMark = async (ids: string[]) => {
+    const mark = wrongScope === 'current' ? 'out' : 'in';
+    await Promise.all(ids.map((id) => setWrongMark(id, mark)));
+    pendingIndexRef.current = 0;
+    setWrongTick((n) => n + 1);
+    toast(mark === 'out' ? `已移出 ${ids.length} 道错题（归入已纠正）` : `已重新加入 ${ids.length} 道错题`, 'ok');
+    setBatchOpen(false);
+  };
+
   let emptyCfg = { title: '当前分类下没有题目', desc: '换一个分类，或去题库导入更多题目。', action: null as React.ReactNode };
   if (mode === 'wrong') {
-    emptyCfg = {
-      title: '错题本是空的',
-      desc: '做错的题会自动进入错题本，答对后移出。',
-      action: (
-        <button className="btn btn-primary btn-sm" onClick={() => enterMode('practice')}>
-          去刷题
-        </button>
-      ),
-    };
+    if (wrongScope === 'past') {
+      emptyCfg = {
+        title: '还没有已纠正的历史错题',
+        desc: '答对纠正或手动移出错题本的题会归入这里，方便回看。',
+        action: null,
+      };
+    } else {
+      emptyCfg = {
+        title: '错题本是空的',
+        desc: '做错的题会自动进入错题本，答对后移出。',
+        action: (
+          <button className="btn btn-primary btn-sm" onClick={() => enterMode('practice')}>
+            去刷题
+          </button>
+        ),
+      };
+    }
   } else if (mode === 'fav') {
     emptyCfg = {
       title: '还没有收藏题目',
@@ -694,6 +878,60 @@ export function PracticeView() {
         </button>
       </div>
 
+      {/* 错题本管理栏：当前错题 / 已纠正切换、排序、导出与批量管理 */}
+      {mode === 'wrong' && (
+        <div className="card p-3 flex flex-wrap items-center gap-2 justify-between">
+          <div className="inline-flex rounded-lg border border-line bg-surface2 p-0.5" role="tablist" aria-label="错题范围">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={wrongScope === 'current'}
+              className={cx(
+                'px-2.5 py-1.5 text-xs rounded-md transition-colors cursor-pointer',
+                wrongScope === 'current' ? 'bg-surface shadow-card font-semibold text-ink' : 'text-muted hover:text-ink'
+              )}
+              onClick={() => setWrongScope('current')}
+            >
+              当前错题 <span className="tabular-nums">{wrongCount}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={wrongScope === 'past'}
+              className={cx(
+                'px-2.5 py-1.5 text-xs rounded-md transition-colors cursor-pointer',
+                wrongScope === 'past' ? 'bg-surface shadow-card font-semibold text-ink' : 'text-muted hover:text-ink'
+              )}
+              onClick={() => setWrongScope('past')}
+            >
+              已纠正 <span className="tabular-nums">{historyWrongCount}</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <select
+              name="wrong-sort"
+              aria-label="错题排序"
+              className="input !w-auto !py-1.5 text-xs"
+              value={wrongSort}
+              onChange={(e) => setWrongSort(e.target.value === 'recent' ? 'recent' : 'count')}
+              title="错题排序方式"
+            >
+              <option value="count">按错误次数</option>
+              <option value="recent">按最近作答</option>
+            </select>
+            <button className="btn btn-sm" onClick={() => setBatchOpen(true)} disabled={!order.length}>
+              批量管理
+            </button>
+            <button className="btn btn-sm" onClick={exportWrongAnki} disabled={!order.length} title="导出当前列表为 Anki 卡片 CSV">
+              导出 Anki
+            </button>
+            <button className="btn btn-sm" onClick={exportWrongPaper} disabled={!order.length} title="生成可打印的错题卷（Markdown，含答案与解析）">
+              错题卷
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 考试倒计时条 */}
       {inExamRunning && (
         <div className="card px-4 py-2.5 flex items-center justify-between gap-3 sticky sticky-safe-top z-20 !border-primary/40 bg-surface/95 backdrop-blur animate-pop">
@@ -756,115 +994,180 @@ export function PracticeView() {
         })()
       )}
 
-      {/* 主体 */}
-      {showExamResult && examResult ? (
-        <ExamResultView
-          result={examResult}
-          onRetry={() => {
-            setExamResult(null);
-            setExamStartOpen(true);
-          }}
-          onGoWrong={() => {
-            setExamResult(null);
-            enterMode('wrong');
-          }}
-          onPractice={() => {
-            setExamResult(null);
-            enterMode('practice');
-          }}
-        />
-      ) : showReviewSummary && reviewSummary ? (
-        <ReviewSummaryView
-          summary={reviewSummary}
-          onAgain={() => startReview(tag)}
-          onFinish={() => {
-            setReviewSummary(null);
-            setReviewSession(null);
-            enterMode('practice');
-          }}
-        />
-      ) : q ? (
-        <>
-          <div className="touch-pan-y" onTouchStart={onCardTouchStart} onTouchEnd={onCardTouchEnd}>
-            <QuestionCard
-              key={cardKey}
-              q={q}
-              index={index}
-              total={order.length}
-              answered={!!answeredState}
-              chosen={answeredState?.chosen}
-              correct={answeredState?.correct ?? false}
-              fav={!!progress?.favIds.includes(q.id)}
-              record={record}
-              currentSeq={seqNow}
-              isExam={mode === 'exam'}
-              examAnswer={exam?.answers[q.id]}
-              onExamChange={(ans) => handleExamChange(q, ans)}
-              onExamToggle={(idx) => handleExamToggle(q, idx)}
-              onSubmit={(ans) => void handleAnswer(q, ans)}
-              onRedo={() => handleRedo(q)}
-              onToggleFav={() => void toggleFav(q.id)}
-              onSelfEval={() => handleSelfEval(q)}
+      {/* 主体：宽屏（平板横屏 / 桌面）右侧常驻答题卡，窄屏单栏 + 答题卡按钮 */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_264px] xl:gap-4 xl:items-start">
+        <div className="space-y-3.5 min-w-0">
+          {showExamResult && examResult ? (
+            <ExamResultView
+              result={examResult}
+              onRetry={() => {
+                setExamResult(null);
+                setExamStartOpen(true);
+              }}
+              onGoWrong={() => {
+                setExamResult(null);
+                enterMode('wrong');
+              }}
+              onPractice={() => {
+                setExamResult(null);
+                enterMode('practice');
+              }}
             />
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
-              <ChevronLeft className="w-4 h-4" /> 上一题
-            </button>
-            <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
-              {index + 1} / {order.length}
-            </span>
-            {mode === 'exam' ? (
-              index < order.length - 1 ? (
-                <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
-                  下一题 <ChevronRight className="w-4 h-4" />
+          ) : showReviewSummary && reviewSummary ? (
+            <ReviewSummaryView
+              summary={reviewSummary}
+              onRetryWrong={() => {
+                const s = reviewSummary;
+                if (!s || !s.missed.length) return;
+                const qs = s.missed;
+                setReviewSummary(null);
+                setReviewSession({ questions: qs, answers: {}, records: {}, initialDue: 0, initialNew: 0 });
+                setRedoReviewTick((n) => n + 1);
+                setIndex(0);
+                toast(`只重练本轮错题 ${qs.length} 道`, 'info');
+              }}
+              onAgain={() => startReview(tag)}
+              onFinish={() => {
+                setReviewSummary(null);
+                setReviewSession(null);
+                enterMode('practice');
+              }}
+            />
+          ) : q ? (
+            <>
+              <div className="relative touch-pan-y">
+                <div
+                  ref={swipeRef}
+                  className="will-change-transform"
+                  onTouchStart={onCardTouchStart}
+                  onTouchMove={onCardTouchMove}
+                  onTouchEnd={onCardTouchEnd}
+                  onTouchCancel={onCardTouchCancel}
+                >
+                  <QuestionCard
+                    key={cardKey}
+                    q={q}
+                    index={index}
+                    total={order.length}
+                    answered={!!answeredState}
+                    chosen={answeredState?.chosen}
+                    correct={answeredState?.correct ?? false}
+                    fav={!!progress?.favIds.includes(q.id)}
+                    record={record}
+                    currentSeq={seqNow}
+                    isExam={mode === 'exam'}
+                    examAnswer={exam?.answers[q.id]}
+                    onExamChange={(ans) => handleExamChange(q, ans)}
+                    onExamToggle={(idx) => handleExamToggle(q, idx)}
+                    onSubmit={(ans) => void handleAnswer(q, ans)}
+                    onRedo={() => handleRedo(q)}
+                    onToggleFav={() => void toggleFav(q.id)}
+                    onSelfEval={() => handleSelfEval(q)}
+                    wrongActionLabel={mode === 'wrong' ? (wrongScope === 'current' ? '移出错题本' : '加入错题本') : undefined}
+                    onWrongAction={
+                      mode === 'wrong' ? () => void handleWrongMark(q.id, wrongScope === 'current' ? 'out' : 'in') : undefined
+                    }
+                  />
+                </div>
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    'pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-surface/95 border border-line shadow-card flex items-center justify-center text-primary transition-opacity duration-150',
+                    swipeHint === -1 ? 'opacity-100' : 'opacity-0'
+                  )}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    'pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-surface/95 border border-line shadow-card flex items-center justify-center text-primary transition-opacity duration-150',
+                    swipeHint === 1 ? 'opacity-100' : 'opacity-0'
+                  )}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="flex items-center gap-2 sm:gap-3">
+                <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
+                  <ChevronLeft className="w-4 h-4" /> 上一题
                 </button>
-              ) : (
-                <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
-                  <Send className="w-4 h-4" /> 交卷
-                </button>
-              )
-            ) : mode === 'review' ? (
-              <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
-                {index < order.length - 1 ? (
-                  <>
-                    下一题 <ChevronRight className="w-4 h-4" />
-                  </>
+                <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
+                  {index + 1} / {order.length}
+                </span>
+                {mode === 'exam' ? (
+                  index < order.length - 1 ? (
+                    <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
+                      下一题 <ChevronRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
+                      <Send className="w-4 h-4" /> 交卷
+                    </button>
+                  )
+                ) : mode === 'review' ? (
+                  <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
+                    {index < order.length - 1 ? (
+                      <>
+                        下一题 <ChevronRight className="w-4 h-4" />
+                      </>
+                    ) : (
+                      <>
+                        完成本轮 <CheckCircle2 className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
                 ) : (
-                  <>
-                    完成本轮 <CheckCircle2 className="w-4 h-4" />
-                  </>
+                  <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= order.length - 1}>
+                    下一题 <ChevronRight className="w-4 h-4" />
+                  </button>
                 )}
-              </button>
-            ) : (
-              <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= order.length - 1}>
-                下一题 <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-          <div className="text-center text-[11px] text-muted sm:hidden -mt-1">左右滑动也可切换题目</div>
-          <div className="text-center text-[11px] text-muted hidden sm:block desktop-only-hint pt-1">
-            快捷键：<span className="kbd">1</span>–<span className="kbd">4</span> / <span className="kbd">A</span>–<span className="kbd">D</span> 选择选项，
-            <span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
-          </div>
-        </>
-      ) : (
-        <div className="card">
-          <EmptyState
-            icon={mode === 'wrong' ? <BookMarked className="w-6 h-6" /> : mode === 'fav' ? <Star className="w-6 h-6" /> : <Play className="w-6 h-6" />}
-            title={emptyCfg.title}
-            desc={emptyCfg.desc}
-            action={emptyCfg.action}
-          />
+              </div>
+              <div className="text-center text-[11px] text-muted sm:hidden -mt-1">左右滑动切换题目，滑到一半会显示方向提示</div>
+              <div className="text-center text-[11px] text-muted hidden sm:block desktop-only-hint pt-1">
+                快捷键：<span className="kbd">1</span>–<span className="kbd">6</span> / <span className="kbd">A</span>–<span className="kbd">F</span> 选择选项，
+                <span className="kbd">Enter</span> / <span className="kbd">空格</span> 提交多选，<span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
+              </div>
+            </>
+          ) : (
+            <div className="card">
+              <EmptyState
+                icon={mode === 'wrong' ? <BookMarked className="w-6 h-6" /> : mode === 'fav' ? <Star className="w-6 h-6" /> : <Play className="w-6 h-6" />}
+                title={emptyCfg.title}
+                desc={emptyCfg.desc}
+                action={emptyCfg.action}
+              />
+            </div>
+          )}
         </div>
-      )}
+
+        {q && !showExamResult && !showReviewSummary && (
+          <aside className="hidden xl:block sticky sticky-safe-top" aria-label="答题卡">
+            <PracticeRail
+              order={order}
+              index={index}
+              statusOf={statusOf}
+              onJump={(i) => {
+                clearAutoNext();
+                setIndex(i);
+              }}
+              favIds={progress?.favIds}
+              mode={mode}
+              stats={stats}
+            />
+          </aside>
+        )}
+      </div>
 
       <AnswerSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         questions={order}
         currentIndex={index}
-        onJump={(i) => setIndex(i)}
+        onJump={(i) => {
+          clearAutoNext();
+          setIndex(i);
+        }}
         statusOf={statusOf}
         favIds={progress?.favIds}
         title={mode === 'exam' ? '考试答题卡' : '答题卡'}
@@ -878,6 +1181,15 @@ export function PracticeView() {
         }
       />
 
+      <WrongBookBatchModal
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        questions={order}
+        records={progress?.records ?? {}}
+        scope={wrongScope}
+        onApply={applyBatchWrongMark}
+      />
+
       <ExamStartModal
         open={examStartOpen}
         onClose={() => setExamStartOpen(false)}
@@ -885,6 +1197,98 @@ export function PracticeView() {
         tagLabel={tag === 'ALL' ? '全部分类' : `分类：${tag}`}
         onStart={startExam}
       />
+    </div>
+  );
+}
+
+/* ---------- 宽屏右侧常驻答题卡（平板横屏 / 桌面） ---------- */
+
+function PracticeRail({
+  order,
+  index,
+  statusOf,
+  onJump,
+  favIds,
+  mode,
+  stats,
+}: {
+  order: Question[];
+  index: number;
+  statusOf: (q: Question, i: number) => SheetStatus;
+  onJump: (i: number) => void;
+  favIds?: string[];
+  mode: PracticeMode;
+  stats: { done: number; acc: number; wrong: number };
+}) {
+  return (
+    <div className="card p-3.5 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-sm font-semibold flex items-center gap-1.5">
+          <LayoutGrid className="w-4 h-4 text-primary" /> {mode === 'exam' ? '考试答题卡' : '答题卡'}
+        </div>
+        <span className="text-[11px] text-muted tabular-nums">
+          {order.length ? `${Math.min(index + 1, order.length)} / ${order.length}` : '0'}
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5 text-center">
+        <div className="rounded-lg bg-surface2 border border-line py-1.5">
+          <div className="text-sm font-bold tabular-nums">{stats.done}</div>
+          <div className="text-[10px] text-muted">已做 / 已答</div>
+        </div>
+        <div className="rounded-lg bg-surface2 border border-line py-1.5">
+          <div className="text-sm font-bold tabular-nums">{stats.acc}%</div>
+          <div className="text-[10px] text-muted">正确率</div>
+        </div>
+        <div className="rounded-lg bg-surface2 border border-line py-1.5">
+          <div className="text-sm font-bold tabular-nums">{stats.wrong}</div>
+          <div className="text-[10px] text-muted">{mode === 'review' ? '未对' : '错题'}</div>
+        </div>
+      </div>
+      <div className="grid grid-cols-6 gap-1.5 max-h-[calc(100vh-18rem)] overflow-y-auto pr-0.5">
+        {order.map((question, i) => {
+          const st = statusOf(question, i);
+          const fav = favIds?.includes(question.id);
+          return (
+            <button
+              key={`${question.id}:${i}`}
+              type="button"
+              onClick={() => onJump(i)}
+              aria-label={`第 ${i + 1} 题`}
+              aria-current={i === index ? 'true' : undefined}
+              title={`第 ${i + 1} 题`}
+              className={cx(
+                'relative h-8 rounded-md border text-xs font-semibold transition-colors cursor-pointer hover:border-primary',
+                st === 'todo' && 'bg-surface2 border-line text-muted',
+                st === 'correct' && 'bg-oksoft border-ok/50 text-okink',
+                st === 'wrong' && 'bg-badsoft border-bad/50 text-badink',
+                st === 'answered' && 'bg-primarysoft border-primary/50 text-primaryink',
+                i === index && 'ring-2 ring-primary border-primary'
+              )}
+            >
+              {i + 1}
+              {fav && <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-warn" />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted">
+        {(mode === 'exam'
+          ? [
+              { label: '未答', cls: 'bg-surface2 border-line' },
+              { label: '已答', cls: 'bg-primarysoft border-primary/50' },
+            ]
+          : [
+              { label: '未做', cls: 'bg-surface2 border-line' },
+              { label: '答对', cls: 'bg-oksoft border-ok/50' },
+              { label: '答错', cls: 'bg-badsoft border-bad/50' },
+            ]
+        ).map((l) => (
+          <span key={l.label} className="inline-flex items-center gap-1">
+            <span className={cx('w-3 h-3 rounded border', l.cls)} />
+            {l.label}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1062,10 +1466,12 @@ function ExamResultView({
 
 function ReviewSummaryView({
   summary,
+  onRetryWrong,
   onAgain,
   onFinish,
 }: {
   summary: ReviewSummaryData;
+  onRetryWrong: () => void;
   onAgain: () => void;
   onFinish: () => void;
 }) {
@@ -1091,10 +1497,16 @@ function ReviewSummaryView({
             题数间隔已自动排期：到期答对的题升级间隔并按易度自适应缩放（基础 4 → 10 → 20 → 35 → 55 → 80 题，难题更密、熟题更疏）；答错或未作答的题立即到期、回到错题本，下一组智能复习会优先再次出现。
           </div>
           <div className="flex gap-2 mt-4 flex-wrap">
-            <button className="btn btn-primary btn-sm" onClick={onAgain}>
-              <RotateCcw className="w-3.5 h-3.5" /> 再抽一组
+            {summary.missed.length > 0 && (
+              <button className="btn btn-primary btn-sm" onClick={onRetryWrong}>
+                <RotateCcw className="w-3.5 h-3.5" /> {summary.wrong.length > 0 ? '只重练本轮未对' : '只重练本轮错题'}（
+                {summary.missed.length}）
+              </button>
+            )}
+            <button className={cx('btn btn-sm', summary.missed.length === 0 && 'btn-primary')} onClick={onAgain}>
+              <Brain className="w-3.5 h-3.5" /> 再抽一组
             </button>
-            <button className="btn btn-sm" onClick={onFinish}>
+            <button className="btn btn-ghost btn-sm" onClick={onFinish}>
               结束复习
             </button>
           </div>
