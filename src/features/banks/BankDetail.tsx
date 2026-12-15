@@ -3,6 +3,7 @@ import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2
 import type { Bank, ParsedQuestion, Question, QuestionType } from '@shared/types';
 import { TYPE_LABEL } from '@shared/constants';
 import { questionsToAnkiCSV } from '@shared/csv';
+import { isCurrentWrong } from '@shared/mastery';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { RichText } from '@/lib/rich';
@@ -96,7 +97,7 @@ export function BankDetail({ id }: { id: string }) {
     if (!detail) return;
     try {
       const prog = await api.progress(detail.id);
-      const wrong = detail.questions.filter((q) => prog.records[q.id]?.lastCorrect === false);
+      const wrong = detail.questions.filter((q) => isCurrentWrong(prog.records[q.id]));
       if (!wrong.length) {
         toast('当前题库暂无错题，先去做题吧', 'info');
         return;

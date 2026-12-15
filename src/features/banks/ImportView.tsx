@@ -54,6 +54,11 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingIdx, setEditingIdx] = useState(-1);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [filter]);
 
   const [bankName, setBankName] = useState('');
   const [target, setTarget] = useState<'new' | 'append'>(presetBankId ? 'append' : 'new');
@@ -100,6 +105,7 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
 
   const finishParse = (qs: ParsedQuestion[], w: string[], srcs: string[], errs: string[], defaultName: string) => {
     setParsed(qs.map((q, i) => ({ ...q, number: i + 1 })));
+    setSelectedIds(new Set());
     setWarnings(w);
     setSources(srcs);
     setErrors(errs);
@@ -222,7 +228,35 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
   };
 
   const handleDelete = (idx: number) => {
+    const target = parsed[idx];
     setParsed((prev) => prev.filter((_, i) => i !== idx));
+    if (target) {
+      setSelectedIds((prev) => {
+        if (!prev.has(target.id)) return prev;
+        const next = new Set(prev);
+        next.delete(target.id);
+        return next;
+      });
+    }
+  };
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = () => {
+    if (!selectedIds.size) return;
+    const count = selectedIds.size;
+    setParsed((prev) => prev.filter((p) => !selectedIds.has(p.id)));
+    setSelectedIds(new Set());
+    setEditorOpen(false);
+    setEditingIdx(-1);
+    toast(`已删除选中的 ${count} 道题`, 'ok');
   };
 
   const handleSave = async () => {
@@ -547,12 +581,46 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
           <EmptyState title="没有符合条件的题目" desc="切换上方筛选查看其他题目。" />
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <label className="flex items-center gap-2 text-xs text-muted cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-[var(--primary)]"
+                checked={shown.every(({ q }) => selectedIds.has(q.id))}
+                onChange={(e) => {
+                  if (e.target.checked) setSelectedIds(new Set(shown.map(({ q }) => q.id)));
+                  else setSelectedIds(new Set());
+                }}
+              />
+              全选当前筛选（{shown.length} 题）
+            </label>
+            {selectedIds.size > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted">已选 {selectedIds.size} 题</span>
+                <button type="button" className="btn btn-sm btn-danger" onClick={handleBulkDelete}>
+                  <Trash2 className="w-3.5 h-3.5" /> 删除所选
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="space-y-2.5">
           {shown.map(({ q, idx }) => {
             const valid = hasValidAnswer(q) && !!q.stem.trim();
+            const checked = selectedIds.has(q.id);
             return (
-              <div key={q.id} className={cx('card p-4', q.issues.length > 0 && '!border-warn/50')}>
-                <div className="flex items-start gap-3">
+              <div
+                key={q.id}
+                className={cx('card p-4', q.issues.length > 0 && '!border-warn/50', checked && 'ring-1 ring-primary/40')}
+              >
+                <div className="flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    className="mt-1.5 w-4 h-4 accent-[var(--primary)] shrink-0"
+                    checked={checked}
+                    onChange={() => toggleSelectId(q.id)}
+                    aria-label={`选择第 ${idx + 1} 题`}
+                  />
                   <span className="w-7 h-7 rounded-lg bg-primarysoft text-primaryink flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
                     {idx + 1}
                   </span>
@@ -616,7 +684,8 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
               </div>
             );
           })}
-        </div>
+          </div>
+        </>
       )}
 
       <QuestionEditor
