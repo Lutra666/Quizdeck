@@ -211,7 +211,7 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：154 个用例（解析引擎 18 / 判分 7 / 掌握度与自适应间隔调度 29 / CSV 7 / AI mock 20 / 样张 10 / 服务端 18 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2）
+npm test               # Vitest：159 个用例（解析引擎 18 / 判分 7 / 掌握度与自适应间隔调度 29 / CSV 7 / AI mock 20 / 样张 10 / 服务端 18 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2 / APK 版本解析 5）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -239,6 +239,11 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；已配对手机可答题、重置对应题库的错题或做题进度（只动学习记录，不影响题库内容）；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.14.1
+- **修复 App 自更新误报**：纯前端更新不重打 APK 时，电脑端 /api/app/apk/info 之前总是上报桌面端版本号，导致 App 反复提示安装实际并未升级的「新版」。现在改为解析内置 APK 的 AndroidManifest（二进制 AXML）读取真实 versionName / versionCode，仅当内置 APK 确实比手机壳新时才提示更新；下载文件名也按真实 APK 版本生成
+- 新增 5 项 APK 版本解析测试；测试 159 项全部通过
+- 桌面端升级至 1.14.1；APK 原生壳无改动（最新安装包仍为 v1.13.3），平板与手机通过热更新获取新界面与调度逻辑
 
 ### v1.14.0
 - **智能复习算法升级：自适应易度 + 交错抽题**
