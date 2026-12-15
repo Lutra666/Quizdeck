@@ -137,7 +137,7 @@ function ReviewPlanCard() {
     const questions = bank?.questions ?? [];
     const records = progress?.records ?? {};
     const seqNow = totalAttempts(records);
-    const labels = ['现在', '1-4 题', '5-10 题', '11-20 题', '21-35 题', '35 题后'];
+    const labels = ['现在', '1-4 题', '5-10 题', '11-20 题', '21-35 题', '36 题后'];
     const ranges: [number, number][] = [
       [-Infinity, 0],
       [1, REVIEW_INTERVALS[1]],
@@ -174,8 +174,8 @@ function ReviewPlanCard() {
         </div>
       </div>
       <div className="text-xs text-muted leading-relaxed mb-3">
-        按题数而非日期排期：答对后隔 4 → 10 → 20 → 35 → 55 → 80 题逐级拉长回归间隔（未到期的提前重做不升级）；答错立即到期。
-        「智能复习」优先抽取到期题，本轮内答错或到期的题会按题数回到队尾重做（单轮最多 40 题）。
+        按题数而非日期排期：基础阶梯 4 → 10 → 20 → 35 → 55 → 80 题，并按每题「易度」自适应缩放（到期答对更容易、间隔拉长；答错变难、间隔缩短并立即到期；实际间隔 3–100 题）。
+        「智能复习」优先抽取薄弱、超期、易度低的到期题，同分类题目尽量交错排列；本轮内答错或到期的题会回到队尾重做（单轮最多 40 题）。
       </div>
       {plan.scheduled === 0 ? (
         <div className="text-xs text-muted rounded-lg bg-surface2 border border-line px-3 py-2.5">
@@ -332,7 +332,7 @@ export function StatsView() {
         <div className="card p-4 sm:p-5 lg:col-span-5 h-full flex flex-col">
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
             <div className="text-sm font-semibold">掌握度分布</div>
-          <div className="text-[11px] text-muted">按题数间隔等级：已掌握 = 间隔 ≥ {REVIEW_INTERVALS[MASTERED_STAGE]} 题</div>
+          <div className="text-[11px] text-muted">按当前实际间隔：已掌握 = 间隔 ≥ {REVIEW_INTERVALS[MASTERED_STAGE]} 题</div>
         </div>
         <div className="h-3 rounded-full overflow-hidden flex bg-surface2 border border-line">
           {(['mastered', 'learning', 'weak', 'new'] as Mastery[]).map((m) =>

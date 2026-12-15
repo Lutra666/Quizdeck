@@ -43,8 +43,12 @@ export interface QuestionRecord {
   lastCorrect: boolean;
   lastAnswer: unknown;
   lastAt: number;
-  /** 题数间隔等级 0..6（0 = 待重学/立即回归，依次间隔 4/10/20/35/55/80 题） */
+  /** 题数间隔等级 0..6（0 = 待重学/立即回归；基础阶梯间隔 4/10/20/35/55/80 题） */
   stage?: number;
+  /** 当前实际间隔（题数）= 基础阶梯 × 易度（四舍五入，上限 100）；答错后为 0 */
+  interval?: number;
+  /** 易度系数 0.75–1.25（默认 1）：到期复习答对 +0.05，答错 −0.15，用于按题目难度缩放间隔 */
+  ease?: number;
   /** 到期复习的累计答题序号（seqNow ≥ dueSeq 时到期） */
   dueSeq?: number;
 }

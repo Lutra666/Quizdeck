@@ -24,7 +24,6 @@ import {
   countDue,
   normalizeRecord,
   pickReviewSession,
-  REVIEW_INTERVALS,
   REVIEW_SESSION_MAX,
   totalAttempts,
 } from '@shared/mastery';
@@ -1089,7 +1088,7 @@ function ReviewSummaryView({
             {summary.requeued > 0 && ` 本轮队列中错题/到期题共回归重做 ${summary.requeued} 次。`}
           </div>
           <div className="text-xs text-muted/90 leading-relaxed mt-1.5">
-            题数间隔已自动排期：到期答对的题进入下一间隔（4 → 10 → 20 → 35 → 55 → 80 题逐级拉长）；答错或未作答的题立即到期、回到错题本，下一组智能复习会优先再次出现。
+            题数间隔已自动排期：到期答对的题升级间隔并按易度自适应缩放（基础 4 → 10 → 20 → 35 → 55 → 80 题，难题更密、熟题更疏）；答错或未作答的题立即到期、回到错题本，下一组智能复习会优先再次出现。
           </div>
           <div className="flex gap-2 mt-4 flex-wrap">
             <button className="btn btn-primary btn-sm" onClick={onAgain}>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, X, RotateCcw, Star, Lightbulb, Send } from 'lucide-react';
 import type { Question, QuestionRecord } from '@shared/types';
 import { LETTERS, TYPE_LABEL, MASTERY_LABEL } from '@shared/constants';
-import { masteryOf, nextReviewLabel, normalizeRecord, REVIEW_INTERVALS } from '@shared/mastery';
+import { masteryOf, nextReviewLabel, normalizeRecord } from '@shared/mastery';
 import { RichText } from '@/lib/rich';
 import { cx } from '@/components/ui';
 
@@ -313,7 +313,6 @@ export function QuestionCard({
             {(() => {
               const r = normalizeRecord(record);
               if (!r) return null;
-              const stage = r.stage ?? 0;
               return (
                 <div
                   className={cx(
@@ -326,7 +325,7 @@ export function QuestionCard({
                     <span>答错已重置：立即到期（进入错题本，智能复习优先回归）</span>
                   ) : (
                     <span>
-                      下次复习：{nextReviewLabel(r, currentSeq)}（当前间隔 {REVIEW_INTERVALS[stage]} 题）
+                      下次复习：{nextReviewLabel(r, currentSeq)}（当前间隔 {r.interval} 题）
                     </span>
                   )}
                 </div>
