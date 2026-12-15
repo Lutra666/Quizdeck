@@ -37,7 +37,7 @@ function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed left-1/2 -translate-x-1/2 z-[80] bottom-24 md:bottom-6 flex flex-col items-center gap-2 px-4 w-full max-w-md pointer-events-none"
+      className="fixed left-1/2 -translate-x-1/2 z-[80] toast-host-safe flex flex-col items-center gap-2 px-4 w-full max-w-md pointer-events-none"
     >
       {toasts.map((t) => (
         <button
@@ -173,7 +173,7 @@ function MainLayout() {
         跳到主要内容
       </a>
       {/* 桌面侧边栏 */}
-      <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 w-[228px] bg-surface border-r border-line px-3 py-5 z-30">
+      <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 bg-surface border-r border-line z-30 app-sidebar-safe">
         <div className="flex items-center gap-2.5 px-2 mb-6">
           <div className="seal w-9 h-9 text-lg shrink-0">题</div>
           <div className="min-w-0">
@@ -220,7 +220,7 @@ function MainLayout() {
       </aside>
 
       {/* 主区域 */}
-      <div className="md:pl-[228px] min-h-screen flex flex-col">
+      <div className="app-shell-offset min-h-screen flex flex-col">
         {/* 移动端顶栏 */}
         <header className="md:hidden sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-line px-4 pb-2.5 app-header-safe flex items-center gap-2.5">
           <div className="seal w-8 h-8 text-base shrink-0">题</div>
@@ -248,7 +248,7 @@ function MainLayout() {
           </div>
         )}
 
-        <main id="main-content" className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb">
+        <main id="main-content" className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-6 py-4 md:py-7 main-mobile-pb app-main-safe">
           <div key={`${view}|${app.viewParam || ''}`} className="animate-screen">
             {content}
           </div>

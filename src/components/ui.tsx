@@ -100,7 +100,7 @@ export function Modal({
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <div className="modal-overlay-safe fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div
         className="absolute inset-0 bg-slate-950/55 backdrop-blur-[2px] animate-fade"
         onClick={dismissible ? onClose : undefined}

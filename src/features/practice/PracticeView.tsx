@@ -697,7 +697,7 @@ export function PracticeView() {
 
       {/* 考试倒计时条 */}
       {inExamRunning && (
-        <div className="card px-4 py-2.5 flex items-center justify-between gap-3 sticky top-2 z-20 !border-primary/40 bg-surface/95 backdrop-blur animate-pop">
+        <div className="card px-4 py-2.5 flex items-center justify-between gap-3 sticky sticky-safe-top z-20 !border-primary/40 bg-surface/95 backdrop-blur animate-pop">
           <div className="flex items-center gap-3">
             <span
               className={cx(
@@ -844,7 +844,7 @@ export function PracticeView() {
             )}
           </div>
           <div className="text-center text-[11px] text-muted sm:hidden -mt-1">左右滑动也可切换题目</div>
-          <div className="text-center text-[11px] text-muted hidden sm:block pt-1">
+          <div className="text-center text-[11px] text-muted hidden sm:block desktop-only-hint pt-1">
             快捷键：<span className="kbd">1</span>–<span className="kbd">4</span> / <span className="kbd">A</span>–<span className="kbd">D</span> 选择选项，
             <span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
           </div>

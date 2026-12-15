@@ -919,7 +919,9 @@ html[data-mode="dark"] .rich-pre {
     max-height: 88vh !important;
     border-radius: 1rem 1rem 0 0 !important;
     animation: slide-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both !important;
-    padding-bottom: env(safe-area-inset-bottom) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    padding-left: env(safe-area-inset-left, 0px) !important;
+    padding-right: env(safe-area-inset-right, 0px) !important;
   }
 }
 
@@ -1078,32 +1080,73 @@ html[data-mode="dark"] .rich-pre {
   outline-offset: 2px;
 }
 
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+/* 触屏平板上的「快捷键」提示对触控无意义，直接隐藏 */
+@media (pointer: coarse) {
+  .desktop-only-hint {
+    display: none !important;
+  }
 }
 
-/* Android edge-to-edge 安全区适配（WebView ≥140 + viewport-fit=cover 时由 env() 提供状态栏/手势条高度；
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Android edge-to-edge 安全区适配（WebView ≥140 + viewport-fit=cover 时由 env() 提供状态栏/手势条/挖孔安全区；
    旧 WebView 由 Capacitor SystemBars 原生补齐 WebView 内边距，此时 env() 为 0，不会重复留白） */
 .app-header-safe {
   padding-top: calc(env(safe-area-inset-top, 0px) + 0.625rem);
+  padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
 }
 .sticky-below-header {
   top: calc(52px + env(safe-area-inset-top, 0px));
 }
-@media (min-width: 768px) {
-  .sticky-below-header {
-    top: 0.75rem;
-  }
+.sticky-safe-top {
+  top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
 }
 .main-mobile-pb {
   padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
-@media (min-width: 768px) {
-  .main-mobile-pb {
-    padding-bottom: 2.5rem;
-  }
-}
 .screen-safe-y {
   padding-top: calc(env(safe-area-inset-top, 0px) + 2.5rem);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.5rem);
+  padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
+}
+.toast-host-safe {
+  bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+/* 平板 / 桌面侧边栏布局（≥768px）安全区：侧边栏与主内容同样避开状态栏、挖孔与手势条 */
+.app-sidebar-safe {
+  width: calc(228px + env(safe-area-inset-left, 0px));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
+  padding-left: calc(env(safe-area-inset-left, 0px) + 0.75rem);
+  padding-right: 0.75rem;
+}
+@media (min-width: 768px) {
+  .sticky-below-header {
+    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  }
+  .main-mobile-pb {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2.5rem);
+  }
+  .app-shell-offset {
+    padding-left: calc(228px + env(safe-area-inset-left, 0px));
+  }
+  .app-main-safe {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 1.75rem);
+    padding-right: calc(env(safe-area-inset-right, 0px) + 1.5rem);
+  }
+  .toast-host-safe {
+    bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .modal-overlay-safe {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+    padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
+    padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
+  }
 }
