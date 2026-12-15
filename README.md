@@ -112,7 +112,7 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - **Android 17（API 37）本地网络权限（v1.10.1 起）**：APK 以 targetSdk 37 构建，Android 17 起访问局域网必须持有 `ACCESS_LOCAL_NETWORK` 运行时权限（「附近设备」权限组），否则系统静默丢弃所有局域网包（表现为「网络连接失败，请检查与电脑端的连接」，WebView 流量同样继承宿主权限）。现已声明权限并在原生插件 `LocalNetwork`（`android/app/src/main/java/com/quizdeck/app/LocalNetworkPlugin.java`）中提供 `check/request`：首次进入连接中心自动弹系统授权框；被拒后显示「授权本地网络」横幅可重新申请；连接/配对前也会自动确保授权。旧版 APK（≤1.10.0）在 Android 17 手机上需手动安装 1.10.1+
 - **全面屏 / 状态栏安全区适配（v1.10.2 起）**：Android 15+ 强制 edge-to-edge，Capacitor 9 的 SystemBars 在 WebView ≥140 时把状态栏高度通过 `env(safe-area-inset-top)` 交给网页（旧 WebView 由原生补齐内边距，不会重复留白）。已按安全区适配：移动端顶栏（`padding-top: calc(env(safe-area-inset-top) + 0.625rem)`）、吸顶暂无网络提示条、主内容底部留白（避开底部导航 + 手势条）、底部导航 `pb-safe`、连接中心整页安全区、底部抽屉弹窗；并通过 `SystemBars.setStyle` 让状态栏/导航栏图标颜色跟随应用主题（浅色主题深色图标 / 深色主题浅色图标），capacitor.config 增加 SystemBars（style LIGHT、initialViewportFitValueHint cover）
 - **移动端交互与动效（v1.11.0 起）**：全局按钮 / 选项按压回弹反馈与仅桌面（`hover: hover`）生效的悬停样式；移动端切题左右滑动（最后一题不误触交卷/完成）+ 底部大号「上一题 / 下一题」触控按钮（≥46px）；选项按钮答对弹跳 / 答错轻摇微动效与正确性徽标弹入；题目卡片顶部进度条与切题滑入动画；底部导航改为毛玻璃 + 胶囊高亮 + 顶部指示条；答题卡 / 弹窗底部抽屉新增拖拽手柄、支持下滑关闭，并改用 Portal 渲染（不受页面过渡动画的包含块影响）；页面切换淡入上移、连接中心卡片分层入场；移动端输入框 16px 防缩放；支持 `prefers-reduced-motion`
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.13.3.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.15.0.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
 
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
@@ -211,7 +211,7 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：159 个用例（解析引擎 18 / 判分 7 / 掌握度与自适应间隔调度 29 / CSV 7 / AI mock 20 / 样张 10 / 服务端 18 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2 / APK 版本解析 5）
+npm test               # Vitest：164 个用例（解析引擎 18 / 判分 7 / 掌握度与自适应间隔调度 32 / CSV 8 / AI mock 20 / 样张 10 / 服务端 19 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2 / APK 版本解析 5）
 npx tsc --noEmit       # 类型检查
 ```
 
@@ -239,6 +239,27 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 局域网访问必须通过 6 位一次性配对码换取设备 Token；危险操作（删题库、改题目、改设置、备份导入、设备管理）仅回环地址（电脑本机）可调用；已配对手机可答题、重置对应题库的错题或做题进度（只动学习记录，不影响题库内容）；移除设备后对应 Token 与直达链接立即失效
 
 ## 更新日志
+
+### v1.15.0
+- **刷题节奏与复习出口**
+  - 设置新增「刷题偏好 → 答对后自动进入下一题」：答对约 0.6 秒后自动跳到下一题，答错停留查看解析（电脑端与已配对手机端通用）
+  - 多选题支持键盘 Enter / 空格 提交；快捷键提示更新为 1–6 / A–F 选择选项、Enter / 空格 提交多选
+  - 智能复习小结新增「只重练本轮未对 / 只重练本轮错题」「再抽一组」「结束复习」；重练范围包含本轮曾答错的题（即使当轮已订正）
+- **错题本升级为可沉淀的复习资产**
+  - 新增「当前错题 / 已纠正」分组切换（已纠正 = 曾经答错但已答对纠正或手动移出）
+  - 支持按错误次数 / 最近作答排序；单题一键「移出错题本 / 加入错题本」；「批量管理」弹窗可多选批量移入移出（电脑端与已配对手机端同步）
+  - 错题本内直接「导出 Anki」「错题卷」（Markdown，前半题目、后半答案解析）
+- **平板 / 手机专属体验**
+  - 刷题与考试期间自动保持屏幕常亮；原生 App 答对 / 答错轻震动反馈（新增 Android VIBRATE 权限）
+  - 左右滑动切题加入跟手位移与左右方向箭头提示，松手回弹或切换
+  - 宽屏（平板横屏 / 桌面，≥1280px）右侧常驻答题卡：题号网格、当前题高亮、已做 / 正确率 / 错题统计与图例；主内容宽屏放宽至 1120px
+- **统计页联动与激励**
+  - 「各分类正确率」新增「智能复习」「错题 N」按钮：一键进入该分类的智能复习 / 只练该分类当前错题
+  - 近 14 天趋势支持「题量 / 正确率」切换；今日目标新增连续学习天数（打卡，按全题库当日有作答统计）与达成动效；「高频错题」新增「去错题本」
+- **题库管理与导入细节**
+  - 题库页新增搜索（名称 / 来源 / 分类）、排序（默认 / 最近更新 / 题目最多 / 正确率最高）与置顶（本机记忆）；「手动添加」可直接选择题库并打开题目编辑器
+  - 导入解析预览支持勾选题目、「全选当前筛选」与「删除所选」批量删除
+- 测试 164 项全部通过；APK（含 VIBRATE 权限）与桌面端同步升级至 1.15.0
 
 ### v1.14.1
 - **修复 App 自更新误报**：纯前端更新不重打 APK 时，电脑端 /api/app/apk/info 之前总是上报桌面端版本号，导致 App 反复提示安装实际并未升级的「新版」。现在改为解析内置 APK 的 AndroidManifest（二进制 AXML）读取真实 versionName / versionCode，仅当内置 APK 确实比手机壳新时才提示更新；下载文件名也按真实 APK 版本生成
