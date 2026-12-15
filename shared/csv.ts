@@ -229,3 +229,24 @@ export function questionsToAnkiCSV(qs: Question[]): string {
   }
   return '\uFEFF' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
 }
+
+/** 生成可打印/阅读的错题卷（Markdown）：前半部分为题目，后半部分为参考答案与解析 */
+export function questionsToWrongPaper(qs: Question[]): string {
+  const typeName: Record<QuestionType, string> = { single: '单选', multi: '多选', judge: '判断', fill: '填空' };
+  const lines: string[] = [`# 错题卷（${qs.length} 题）`, ''];
+  qs.forEach((q, i) => {
+    lines.push(`## ${i + 1}. ${q.stem.replace(/\s*\n\s*/g, ' ')}`);
+    if (q.type !== 'fill' && q.options.length) {
+      q.options.forEach((o, k) => lines.push(`- ${LETTERS[k]}. ${o}`));
+    }
+    lines.push(`- 题型：${typeName[q.type]} · 分类：${q.tag || '未分类'}`);
+    lines.push('');
+  });
+  lines.push('---', '', '# 参考答案与解析', '');
+  qs.forEach((q, i) => {
+    lines.push(`**${i + 1}. 答案：${answerToText(q)}**`);
+    lines.push(`解析：${q.explanation ? q.explanation.replace(/\s*\n\s*/g, ' ') : '暂无解析'}`);
+    lines.push('');
+  });
+  return lines.join('\n');
+}

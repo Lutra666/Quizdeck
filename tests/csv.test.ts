@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCSV, csvToQuestions, questionsToCSV, questionsToAnkiCSV, answerToText } from '../shared/csv';
+import { parseCSV, csvToQuestions, questionsToCSV, questionsToAnkiCSV, questionsToWrongPaper, answerToText } from '../shared/csv';
 import type { Question } from '../shared/types';
 
 describe('parseCSV', () => {
@@ -89,5 +89,23 @@ describe('answerToText / questionsToAnkiCSV', () => {
     expect(csv).toContain('正面问题');
     expect(csv).toContain('"题干"');
     expect(csv).toContain('A. a｜解析：解释');
+  });
+});
+
+describe('questionsToWrongPaper（错题卷 Markdown）', () => {
+  it('前半部分为题目（不含答案），后半部分为答案与解析', () => {
+    const md = questionsToWrongPaper([
+      { id: '1', type: 'single', stem: '题干一', options: ['甲', '乙'], answer: 1, explanation: '因为乙', tag: 'T' },
+      { id: '2', type: 'fill', stem: '填空题干', options: [], answer: ['答案A'], explanation: '', tag: 'T' },
+    ]);
+    const [paper, answers] = md.split('# 参考答案与解析');
+    expect(paper).toContain('# 错题卷（2 题）');
+    expect(paper).toContain('## 1. 题干一');
+    expect(paper).toContain('- A. 甲');
+    expect(paper).not.toContain('因为乙');
+    expect(answers).toContain('**1. 答案：B**');
+    expect(answers).toContain('解析：因为乙');
+    expect(answers).toContain('**2. 答案：答案A**');
+    expect(answers).toContain('解析：暂无解析');
   });
 });

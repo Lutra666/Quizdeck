@@ -309,6 +309,15 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
     res.json({ ok: true, scope, removed: r.removed });
   });
 
+  app.post('/api/progress/:bankId/wrong-mark', (req, res) => {
+    const raw = req.body?.mark;
+    const mark = raw === 'in' || raw === 'out' ? (raw as 'in' | 'out') : null;
+    const r = store.setWrongMark(req.params.bankId, String(req.body?.questionId || ''), mark);
+    if (r === 'not_found') return res.status(404).json({ error: 'not_found', message: '题目或题库不存在' });
+    if (r === 'no_record') return res.status(400).json({ error: 'no_record', message: '该题还没有作答记录，无法移入/移出错题本' });
+    res.json({ ok: true, mark });
+  });
+
   /* ---------- parsing ---------- */
 
   app.post('/api/parse', express.raw({ type: () => true, limit: '100mb' }), async (req, res) => {

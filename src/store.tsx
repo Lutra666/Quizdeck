@@ -63,6 +63,7 @@ interface AppContextValue {
 
   submitAnswers: (items: { questionId: string; answer: unknown; selfCorrect?: boolean }[]) => Promise<{ questionId: string; correct: boolean }[]>;
   toggleFav: (questionId: string) => Promise<void>;
+  setWrongMark: (questionId: string, mark: 'in' | 'out' | null) => Promise<void>;
 
   palette: string;
   setPalette: (id: string) => void;
@@ -71,6 +72,8 @@ interface AppContextValue {
   resolvedMode: 'light' | 'dark';
   fontScale: 0 | 1 | 2;
   setFontScale: (n: 0 | 1 | 2) => void;
+  autoNext: boolean;
+  setAutoNext: (v: boolean) => void;
 
   toasts: ToastItem[];
   toast: (text: string, kind?: ToastKind) => void;
@@ -128,6 +131,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [palette, setPaletteState] = useState<string>(initialUi.palette);
   const [mode, setModeState] = useState<ThemeMode>(initialUi.mode);
   const [fontScale, setFontScaleState] = useState<0 | 1 | 2>(initialUi.fontScale);
+  const [autoNext, setAutoNextState] = useState<boolean>(initialUi.autoNext);
   const [systemDark, setSystemDark] = useState<boolean>(
     () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
   );
@@ -385,6 +389,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           toast((e as Error).message || '操作失败', 'error');
           refreshProgress(bid);
         }
+      }
+    },
+    [toast, refreshProgress]
+  );
+
+  const setWrongMark = useCallback(
+    async (questionId: string, mark: 'in' | 'out' | null) => {
+      const bid = activeBankIdRef.current;
+      if (!bid) return;
+      setProgress((prev) => {
+        const rec = prev?.records[questionId];
+        if (!prev || !rec) return prev;
+        const next = { ...rec };
+        if (mark === 'in' || mark === 'out') next.wrongMark = mark;
+        else delete next.wrongMark;
+        return { ...prev, records: { ...prev.records, [questionId]: next } };
+      });
+      try {
+        await api.setWrongMark(bid, questionId, mark);
+      } catch (e) {
+        toast((e as Error).message || '操作失败', 'error');
+        refreshProgress(bid);
       }
     },
     [toast, refreshProgress]
@@ -716,8 +742,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute('data-fs', String(fontScale));
   }, [fontScale]);
 
-  const uiRef = useRef({ palette, mode, fontScale });
-  uiRef.current = { palette, mode, fontScale };
+  const uiRef = useRef({ palette, mode, fontScale, autoNext });
+  uiRef.current = { palette, mode, fontScale, autoNext };
   const persistUi = useCallback((patch: Partial<UiPrefs>) => {
     try {
       localStorage.setItem(UI_KEY, JSON.stringify({ ...uiRef.current, ...patch }));
@@ -745,6 +771,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (n: 0 | 1 | 2) => {
       setFontScaleState(n);
       persistUi({ fontScale: n });
+    },
+    [persistUi]
+  );
+  const setAutoNext = useCallback(
+    (v: boolean) => {
+      setAutoNextState(!!v);
+      persistUi({ autoNext: !!v });
     },
     [persistUi]
   );
@@ -782,6 +815,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshSettings,
     submitAnswers,
     toggleFav,
+    setWrongMark,
     palette,
     setPalette,
     mode,
@@ -789,6 +823,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     resolvedMode,
     fontScale,
     setFontScale,
+    autoNext,
+    setAutoNext,
     toasts,
     toast,
     dismissToast,

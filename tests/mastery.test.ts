@@ -6,6 +6,8 @@ import {
   normalizeRecord,
   isDue,
   countDue,
+  isCurrentWrong,
+  isHistoryWrong,
   pickReviewSession,
   pickSmartReview,
   nextReviewLabel,
@@ -119,6 +121,40 @@ describe('masteryOf（按当前实际间隔判定）', () => {
     expect(masteryOf(baseRec({ lastCorrect: true, stage: 4, dueSeq: 10, interval: 26, ease: 0.75 }))).toBe('learning');
     expect(masteryOf(baseRec({ lastCorrect: true, stage: 4, dueSeq: 10, interval: 35, ease: 1 }))).toBe('mastered');
     expect(masteryOf(baseRec({ lastCorrect: true, stage: 5, dueSeq: 10, interval: 41, ease: 0.75 }))).toBe('mastered');
+  });
+});
+
+describe('错题本归属（当前错题 / 历史错题）', () => {
+  it('默认按最近一次对错判定：最近答错=当前错题；答对且曾错=已纠正历史错题', () => {
+    expect(isCurrentWrong(undefined)).toBe(false);
+    expect(isCurrentWrong(baseRec({ attempts: 0 }))).toBe(false);
+    const wrong = baseRec({ attempts: 2, wrongCount: 2, lastCorrect: false });
+    expect(isCurrentWrong(wrong)).toBe(true);
+    expect(isHistoryWrong(wrong)).toBe(false);
+    const fixed = baseRec({ attempts: 2, correct: 1, wrongCount: 1, lastCorrect: true });
+    expect(isCurrentWrong(fixed)).toBe(false);
+    expect(isHistoryWrong(fixed)).toBe(true);
+    const clean = baseRec({ attempts: 1, correct: 1, wrongCount: 0, lastCorrect: true });
+    expect(isHistoryWrong(clean)).toBe(false);
+  });
+  it('手动移出 / 移入标记改变归属', () => {
+    const out = baseRec({ attempts: 1, wrongCount: 1, lastCorrect: false, wrongMark: 'out' });
+    expect(isCurrentWrong(out)).toBe(false);
+    expect(isHistoryWrong(out)).toBe(true);
+    const markedIn = baseRec({ attempts: 2, wrongCount: 1, lastCorrect: true, wrongMark: 'in' });
+    expect(isCurrentWrong(markedIn)).toBe(true);
+    expect(isHistoryWrong(markedIn)).toBe(false);
+  });
+  it('再次作答会清除手动标记，恢复按最近一次对错判定', () => {
+    const out = baseRec({ attempts: 1, wrongCount: 1, lastCorrect: false, wrongMark: 'out', stage: 0, dueSeq: 1 });
+    const early = applyAnswer(out, true, 1, T0, 2); // 未到期提前答对也会清除标记
+    expect(early.wrongMark).toBeUndefined();
+    expect(isCurrentWrong(early)).toBe(false);
+    expect(isHistoryWrong(early)).toBe(true);
+    const markedIn = baseRec({ attempts: 2, wrongCount: 1, lastCorrect: true, wrongMark: 'in', stage: 2, dueSeq: 0 });
+    const again = applyAnswer(markedIn, false, 0, T0, 5);
+    expect(again.wrongMark).toBeUndefined();
+    expect(isCurrentWrong(again)).toBe(true);
   });
 });
 

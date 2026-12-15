@@ -448,8 +448,26 @@ export class Store {
     return { removed };
   }
 
+  /**
+   * 手动移出 / 移入错题本：mark='out' 移出当前错题本（进入历史错题）；'in' 重新加入当前错题本；null 清除标记。
+   * 仅对已有作答记录的题目生效，不改变作答次数与复习间隔。
+   */
+  setWrongMark(bankId: string, questionId: string, mark: 'in' | 'out' | null): 'ok' | 'not_found' | 'no_record' {
+    const bank = this.getBank(bankId);
+    if (!bank || !bank.questions.some((q) => q.id === questionId)) return 'not_found';
+    const progress = this.getProgress(bankId);
+    const rec = progress.records[questionId];
+    if (!rec || !rec.attempts) return 'no_record';
+    this.data.progress[bankId] = progress;
+    if (mark === 'in' || mark === 'out') rec.wrongMark = mark;
+    else delete rec.wrongMark;
+    this.save();
+    this.emit('progress', bankId);
+    return 'ok';
+  }
+
   /** 今日全题库合计（用于每日目标） */
-  todayStats(now: number = Date.now()): { date: string; answered: number; correct: number; goal: number } {
+  todayStats(now: number = Date.now()): { date: string; answered: number; correct: number; goal: number; streak: number } {
     const date = localDateKey(now);
     let answered = 0;
     let correct = 0;
@@ -460,7 +478,25 @@ export class Store {
         correct += Number(d.correct) || 0;
       }
     }
-    return { date, answered, correct, goal: this.data.settings.dailyGoal || 20 };
+    return { date, answered, correct, goal: this.data.settings.dailyGoal || 20, streak: this.streakDays(now) };
+  }
+
+  /** 连续学习天数：今天有作答从今天起算，否则从昨天起算；任意题库当日有作答即算一天 */
+  streakDays(now: number = Date.now()): number {
+    const active = new Set<string>();
+    for (const p of Object.values(this.data.progress)) {
+      for (const [d, v] of Object.entries(p?.daily ?? {})) {
+        if (v && Number(v.answered) > 0) active.add(d);
+      }
+    }
+    let streak = 0;
+    const cursor = new Date(now);
+    if (!active.has(localDateKey(cursor.getTime()))) cursor.setDate(cursor.getDate() - 1);
+    while (active.has(localDateKey(cursor.getTime()))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
   }
 
   /* ---------- settings ---------- */

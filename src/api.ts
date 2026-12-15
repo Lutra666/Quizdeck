@@ -174,13 +174,18 @@ export const api = {
   clearProgress: (bankId: string) => request<{ ok: boolean }>('DELETE', `/api/progress/${encodeURIComponent(bankId)}`),
   resetProgress: (bankId: string, scope: 'wrong' | 'all') =>
     request<{ ok: boolean; scope: 'wrong' | 'all'; removed: number }>('POST', `/api/progress/${encodeURIComponent(bankId)}/reset`, { scope }),
+  setWrongMark: (bankId: string, questionId: string, mark: 'in' | 'out' | null) =>
+    request<{ ok: boolean; mark: 'in' | 'out' | null }>('POST', `/api/progress/${encodeURIComponent(bankId)}/wrong-mark`, {
+      questionId,
+      mark,
+    }),
 
   parseFile: uploadParse,
   parseText: (text: string, engine: 'local' | 'ai', fileName?: string) =>
     request<ParseResult>('POST', '/api/parse-text', { text, engine, fileName }),
 
   settings: () => request<PublicSettings>('GET', '/api/settings'),
-  today: () => request<{ date: string; answered: number; correct: number; goal: number }>('GET', '/api/today'),
+  today: () => request<{ date: string; answered: number; correct: number; goal: number; streak: number }>('GET', '/api/today'),
   updateSettings: (patch: unknown) => request<PublicSettings>('PUT', '/api/settings', patch),
   testAi: (cfg: { baseUrl?: string; apiKey?: string; model?: string }) =>
     request<{ ok: boolean; message: string }>('POST', '/api/ai/test', cfg),

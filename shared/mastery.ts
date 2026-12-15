@@ -61,6 +61,20 @@ export function masteryOf(rec?: QuestionRecord | null): Mastery {
   return 'learning';
 }
 
+/** 是否在「当前错题本」：最近答错，或手动加入（wrongMark='in'）；手动移出（'out'）后不算 */
+export function isCurrentWrong(rec?: QuestionRecord | null): boolean {
+  if (!rec || !rec.attempts) return false;
+  if (rec.wrongMark === 'out') return false;
+  if (rec.wrongMark === 'in') return true;
+  return rec.lastCorrect === false;
+}
+
+/** 是否在「历史错题（已纠正）」：曾经答错过，但已不在当前错题本（答对纠正或手动移出） */
+export function isHistoryWrong(rec?: QuestionRecord | null): boolean {
+  if (!rec || !rec.attempts) return false;
+  return rec.wrongCount > 0 && !isCurrentWrong(rec);
+}
+
 /**
  * 记录一次作答并「按题数 + 自适应易度」调度下次复习。
  * @param seqAfter 本次作答后的累计答题序号（= 作答前的 totalAttempts + 1）
@@ -126,6 +140,8 @@ export function applyAnswer(
   base.lastCorrect = correct;
   base.lastAnswer = lastAnswer;
   base.lastAt = at;
+  // 新的作答覆盖此前的手动移入/移出标记，恢复按最近一次对错判定错题本归属
+  delete base.wrongMark;
   return base;
 }
 

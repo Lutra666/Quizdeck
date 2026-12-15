@@ -51,6 +51,11 @@ export interface QuestionRecord {
   ease?: number;
   /** 到期复习的累计答题序号（seqNow ≥ dueSeq 时到期） */
   dueSeq?: number;
+  /**
+   * 错题本手动标记：'out' = 手动移出错题本（进入历史错题）；'in' = 手动重新加入错题本（即使最近答对）。
+   * 再次作答后自动清除，恢复按最近一次对错判定。
+   */
+  wrongMark?: 'in' | 'out';
 }
 
 export interface BankProgress {

@@ -236,6 +236,45 @@ describe('服务端 API 集成', () => {
     expect(r4.status).toBe(404);
   });
 
+  it('错题本手动移出/移入（wrong-mark），以及今日统计的连续学习天数 streak', async () => {
+    // 第 2 题答错 → 进入当前错题
+    await j('POST', '/api/progress/builtin/answers', { items: [{ questionId: '2', answer: 0 }] });
+    const r1 = await j('POST', '/api/progress/builtin/wrong-mark', { questionId: '2', mark: 'out' });
+    expect(r1.status).toBe(200);
+    expect(r1.data).toMatchObject({ ok: true, mark: 'out' });
+    let p = await j('GET', '/api/progress/builtin');
+    expect(p.data.records['2']).toMatchObject({ lastCorrect: false, wrongMark: 'out' });
+
+    // 已配对手机端也可操作：重新加入当前错题
+    const r2 = await lanRequest(srv.port, {
+      method: 'POST',
+      path: '/api/progress/builtin/wrong-mark',
+      headers: { 'X-Device-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questionId: '2', mark: 'in' }),
+    });
+    expect(r2.status).toBe(200);
+    p = await j('GET', '/api/progress/builtin');
+    expect(p.data.records['2'].wrongMark).toBe('in');
+
+    // 再次作答后手动标记清除
+    await j('POST', '/api/progress/builtin/answers', { items: [{ questionId: '2', answer: 0 }] });
+    p = await j('GET', '/api/progress/builtin');
+    expect(p.data.records['2'].wrongMark).toBeUndefined();
+
+    // 未作答的题不能标记（400）；不存在的题库 404
+    const r3 = await j('POST', '/api/progress/builtin/wrong-mark', { questionId: '30', mark: 'out' });
+    expect(r3.status).toBe(400);
+    const r4 = await j('POST', '/api/progress/no-such-bank/wrong-mark', { questionId: '2', mark: 'out' });
+    expect(r4.status).toBe(404);
+
+    // 今日统计包含连续学习天数（今日有作答 → ≥ 1）
+    const today = await j('GET', '/api/today');
+    expect(today.data.answered).toBeGreaterThan(0);
+    expect(today.data.streak).toBeGreaterThanOrEqual(1);
+    // 清理：清空本测试产生的记录，避免影响后续用例
+    await j('POST', '/api/progress/builtin/reset', { scope: 'all' });
+  });
+
   it('上传 PDF/DOCX/PPTX/CSV 解析 → 新建题库 → 追加题目', async () => {
     const buf = fs.readFileSync(path.join(FIX, 'sample.pdf'));
     const res = await fetch(`${base}/api/parse`, {
