@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { Store } from './store';
 import type { StoredDevice } from './store';
 import { parseUploadedFile, parseTextContent } from './parseFile';
+import { readApkMeta } from './apkMeta';
 import { aiListModels, aiTestConnection } from './ai';
 import { APP_VERSION, DEFAULT_SERVER_PORT, LIVE_UPDATE_MIN_SHELL } from '../../shared/constants';
 import type { NetworkInfo, NetworkUrl, PublicSettings } from '../../shared/types';
@@ -487,9 +488,9 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
 
   const apkFile = opts.apkPath || '';
   const apkExists = () => !!apkFile && fs.existsSync(apkFile);
-  let apkInfoCache: { key: string; sha256: string; size: number } | null = null;
+  let apkInfoCache: { key: string; sha256: string; size: number; versionName: string } | null = null;
 
-  const getApkInfo = (): { available: boolean; version: string; size?: number; sha256?: string; filename?: string } => {
+  const getApkInfo = async (): Promise<{ available: boolean; version: string; size?: number; sha256?: string; filename?: string }> => {
     if (!apkExists()) return { available: false, version: APP_VERSION };
     try {
       const st = fs.statSync(apkFile);
@@ -497,35 +498,39 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
       if (!apkInfoCache || apkInfoCache.key !== key) {
         const hash = crypto.createHash('sha256');
         hash.update(fs.readFileSync(apkFile));
-        apkInfoCache = { key, sha256: hash.digest('hex'), size: st.size };
+        // 安装包版本以 APK 内 AndroidManifest 的实际 versionName 为准；纯前端更新不重打 APK 时不会误报新版本
+        const meta = await readApkMeta(apkFile);
+        apkInfoCache = { key, sha256: hash.digest('hex'), size: st.size, versionName: meta?.versionName || APP_VERSION };
       }
+      const version = apkInfoCache.versionName;
       return {
         available: true,
-        version: APP_VERSION,
+        version,
         size: apkInfoCache.size,
         sha256: apkInfoCache.sha256,
-        filename: `QuizDeck-Android-v${APP_VERSION}.apk`,
+        filename: `QuizDeck-Android-v${version}.apk`,
       };
     } catch {
       return { available: false, version: APP_VERSION };
     }
   };
 
-  app.get('/api/app/apk/info', (_req, res) => {
+  app.get('/api/app/apk/info', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(getApkInfo());
+    res.json(await getApkInfo());
   });
 
-  app.get('/api/app/apk', (_req, res) => {
+  app.get('/api/app/apk', async (_req, res) => {
     if (!apkExists()) {
       res.status(404).json({ error: 'apk_unavailable', message: '电脑主机未内置安卓安装包，请从 GitHub Release 手动下载新版 APK' });
       return;
     }
     try {
+      const info = await getApkInfo();
       const st = fs.statSync(apkFile);
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       res.setHeader('Content-Length', String(st.size));
-      res.setHeader('Content-Disposition', `attachment; filename="QuizDeck-Android-v${APP_VERSION}.apk"`);
+      res.setHeader('Content-Disposition', `attachment; filename="QuizDeck-Android-v${info.version}.apk"`);
       res.setHeader('Cache-Control', 'no-store');
       const stream = fs.createReadStream(apkFile);
       stream.on('error', () => {
