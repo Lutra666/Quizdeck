@@ -812,7 +812,7 @@ export function PracticeView() {
             <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
               <ChevronLeft className="w-4 h-4" /> 上一题
             </button>
-            <span className="text-xs text-muted tabular-nums hidden sm:inline">
+            <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
               {index + 1} / {order.length}
             </span>
             {mode === 'exam' ? (
