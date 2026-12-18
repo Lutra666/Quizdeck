@@ -41,6 +41,7 @@ import { hapticCorrect, hapticWrong } from '@/lib/haptics';
 import { cx, Modal, ProgressRing, EmptyState } from '@/components/ui';
 import { QuestionCard, answerDisplay, correctDisplay } from './QuestionCard';
 import type { AnsweredState } from './QuestionCard';
+import { QuestionMetaBar, QuestionFeedback } from './QuestionChrome';
 import { AnswerSheet } from './AnswerSheet';
 import type { SheetStatus } from './AnswerSheet';
 import { WrongBookBatchModal } from './WrongBookBatchModal';
@@ -1149,6 +1150,38 @@ export function PracticeView({ preset }: { preset?: string | null }) {
             />
           ) : q ? (
             <>
+              {/* 独立题目信息栏（题号 / 题型 / 知识点 / 出处 / 掌握度 / 速记徽标 / 收藏 / 进度条） */}
+              <QuestionMetaBar
+                q={q}
+                index={mode === 'review' || mode === 'exam' ? index : baseIndex}
+                total={order.length}
+                record={record}
+                isExam={mode === 'exam'}
+                fav={!!progress?.favIds.includes(q.id)}
+                sourceLabel={bank ? bank.source || bank.name : undefined}
+                drillInfo={drillInfo}
+                wrongActionLabel={mode === 'wrong' ? (wrongScope === 'current' ? '移出错题本' : '加入错题本') : undefined}
+                onWrongAction={
+                  mode === 'wrong' ? () => void handleWrongMark(q.id, wrongScope === 'current' ? 'out' : 'in') : undefined
+                }
+                onToggleFav={() => void toggleFav(q.id)}
+              />
+              {/* 独立答题反馈卡（回答正确/有误、正确答案、速记进度、题数间隔复习、重做入口） */}
+              {mode !== 'exam' && answeredState && (
+                <QuestionFeedback
+                  q={q}
+                  chosen={answeredState.chosen}
+                  correct={answeredState.correct}
+                  record={record}
+                  currentSeq={seqNow}
+                  drillInfo={drillInfo}
+                  drillEnabled={isLiveMode}
+                  hideRedo={isDrillSlot}
+                  onRedo={() => handleRedo(q)}
+                  onSelfEval={() => handleSelfEval(q)}
+                />
+              )}
+              {/* 题目框：只包含题目本身（题干 + 选项/输入 + 提交）与解析 */}
               <div className="relative touch-pan-y">
                 <div
                   ref={swipeRef}
@@ -1161,30 +1194,14 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                   <QuestionCard
                     key={cardKey}
                     q={q}
-                    index={mode === 'review' || mode === 'exam' ? index : baseIndex}
-                    total={order.length}
                     answered={!!answeredState}
                     chosen={answeredState?.chosen}
                     correct={answeredState?.correct ?? false}
-                    fav={!!progress?.favIds.includes(q.id)}
-                    record={record}
-                    currentSeq={seqNow}
                     isExam={mode === 'exam'}
-                    drillInfo={drillInfo}
-                    drillEnabled={isLiveMode}
-                    hideRedo={isDrillSlot}
-                    sourceLabel={bank ? bank.source || bank.name : undefined}
                     examAnswer={exam?.answers[q.id]}
                     onExamChange={(ans) => handleExamChange(q, ans)}
                     onExamToggle={(idx) => handleExamToggle(q, idx)}
                     onSubmit={(ans) => void handleAnswer(q, ans)}
-                    onRedo={() => handleRedo(q)}
-                    onToggleFav={() => void toggleFav(q.id)}
-                    onSelfEval={() => handleSelfEval(q)}
-                    wrongActionLabel={mode === 'wrong' ? (wrongScope === 'current' ? '移出错题本' : '加入错题本') : undefined}
-                    onWrongAction={
-                      mode === 'wrong' ? () => void handleWrongMark(q.id, wrongScope === 'current' ? 'out' : 'in') : undefined
-                    }
                   />
                 </div>
                 <span

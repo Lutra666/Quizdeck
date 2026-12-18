@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, X, RotateCcw, Star, Lightbulb, Send, BookMarked } from 'lucide-react';
-import type { Question, QuestionRecord } from '@shared/types';
-import { LETTERS, TYPE_LABEL, MASTERY_LABEL } from '@shared/constants';
-import { masteryOf, nextReviewLabel, normalizeRecord } from '@shared/mastery';
+import { Check, X, Lightbulb, Send } from 'lucide-react';
+import type { Question } from '@shared/types';
+import { LETTERS, TYPE_LABEL } from '@shared/constants';
 import { RichText } from '@/lib/rich';
 import { cx } from '@/components/ui';
 
@@ -35,76 +34,39 @@ export function correctDisplay(q: Question): string {
   return `${LETTERS[i] ?? '?'}. ${q.options[i] ?? ''}`;
 }
 
-const MASTERY_DOT: Record<string, string> = {
-  new: 'bg-linestrong',
-  weak: 'bg-bad',
-  learning: 'bg-warn',
-  mastered: 'bg-ok',
-};
-
 export interface QuestionCardProps {
   q: Question;
-  index: number;
-  total: number;
   answered: boolean;
   chosen: unknown;
   correct: boolean;
-  fav: boolean;
-  record?: QuestionRecord;
-  /** 当前累计答题序号（用于显示“再答 N 题后复习”） */
-  currentSeq?: number;
   isExam: boolean;
   examAnswer: unknown;
   onExamChange: (ans: unknown) => void;
   onExamToggle?: (idx: number) => void;
   onSubmit: (answer: unknown) => void;
-  onRedo: () => void;
-  onToggleFav: () => void;
-  onSelfEval?: () => void;
-  /** 错题本模式：单题「移出错题本 / 加入错题本」按钮 */
-  wrongActionLabel?: string;
-  onWrongAction?: () => void;
-  /** 错题速记模式：当前展示位是否为速记重复位，以及连续答对进度 */
-  drillInfo?: { isDrill: boolean; streak: number; target: number };
-  drillEnabled?: boolean;
-  hideRedo?: boolean;
-  /** 题目出处（题库来源），展示在题卡信息栏 */
-  sourceLabel?: string;
 }
 
+/**
+ * 题目框：内部只包含「题目本身（题干 + 选项/输入 + 提交）」与「解析」；
+ * 题目信息栏、答题反馈、上一题/下一题等均由外部独立区块承载。
+ */
 export function QuestionCard({
   q,
-  index,
-  total,
   answered,
   chosen,
   correct,
-  fav,
-  record,
-  currentSeq = 0,
   isExam,
   examAnswer,
   onExamChange,
   onExamToggle,
   onSubmit,
-  onRedo,
-  onToggleFav,
-  onSelfEval,
-  wrongActionLabel,
-  onWrongAction,
-  drillInfo,
-  drillEnabled,
-  hideRedo,
-  sourceLabel,
 }: QuestionCardProps) {
   const [multiSel, setMultiSel] = useState<number[]>([]);
   const [singleSel, setSingleSel] = useState<number | null>(null);
   const [fillText, setFillText] = useState('');
-  const mastery = masteryOf(record);
 
   const examMulti: number[] = isExam && Array.isArray(examAnswer) ? (examAnswer as number[]) : [];
   const examFill: string = isExam && typeof examAnswer === 'string' ? examAnswer : '';
-  const multiChecked = isExam ? examMulti : multiSel;
   const fillValue = isExam ? examFill : fillText;
 
   const optionState = (i: number): 'idle' | 'selected' | 'correct' | 'wrong' | 'dim' => {
@@ -209,67 +171,6 @@ export function QuestionCard({
 
   return (
     <div className="card p-4 sm:p-6 animate-question">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-muted flex-wrap">
-          <span className="font-semibold text-ink text-sm">
-            第 {index + 1} <span className="text-muted font-normal">/ {total} 题</span>
-          </span>
-          <span className="chip bg-primarysoft text-primaryink">题型：{TYPE_LABEL[q.type]}</span>
-          <span className="chip bg-surface2 border border-line text-muted max-w-[11rem]" title={`知识点：${q.tag || '未分类'}`}>
-            <span className="opacity-70 shrink-0">知识点：</span>
-            <span className="truncate min-w-0">{q.tag || '未分类'}</span>
-          </span>
-          {sourceLabel && (
-            <span className="chip bg-surface2 border border-line text-muted max-w-[13rem] sm:max-w-[18rem]" title={`出处：${sourceLabel}`}>
-              <span className="opacity-70 shrink-0">出处：</span>
-              <span className="truncate min-w-0">{sourceLabel}</span>
-            </span>
-          )}
-          {drillInfo?.isDrill && (
-            <span className="chip bg-warnsoft text-warnink inline-flex items-center gap-1">
-              <BookMarked className="w-3 h-3" /> 错题速记 · 连对 {Math.min(drillInfo.streak, drillInfo.target)}/{drillInfo.target}
-            </span>
-          )}
-          {!isExam && (
-            <span className="inline-flex items-center gap-1 text-[11px]">
-              <span className={cx('w-1.5 h-1.5 rounded-full', MASTERY_DOT[mastery])} />
-              {MASTERY_LABEL[mastery]}
-            </span>
-          )}
-        </div>
-        {!isExam && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            {wrongActionLabel && onWrongAction && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={onWrongAction}
-                title={wrongActionLabel}
-              >
-                <BookMarked className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{wrongActionLabel}</span>
-              </button>
-            )}
-            <button
-              className={cx('btn btn-sm', fav && '!text-warnink !border-warn/60 !bg-warnsoft')}
-              onClick={onToggleFav}
-              title="收藏本题"
-            >
-              <Star className={cx('w-3.5 h-3.5', fav && 'animate-badge')} fill={fav ? 'currentColor' : 'none'} />
-              {fav ? '已收藏' : '收藏'}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* 进度条：当前题位置 */}
-      <div className="h-1.5 rounded-full bg-surface2 overflow-hidden mb-4">
-        <div
-          className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
-          style={{ width: `${Math.round(((index + 1) / Math.max(1, total)) * 100)}%` }}
-        />
-      </div>
-
       <div className="font-display text-[1.08rem] sm:text-[1.2rem] font-bold leading-relaxed mb-4 tracking-[0.005em]">
         <RichText text={q.stem} />
       </div>
@@ -303,14 +204,6 @@ export function QuestionCard({
               </button>
             )}
           </div>
-          {!isExam && answered && !correct && (
-            <div className="flex items-center gap-2 flex-wrap text-sm">
-              <span className="text-xs text-muted">参考答案</span>
-              <span className="font-mono font-semibold text-okink bg-oksoft border border-ok/45 rounded-md px-2 py-0.5 break-words">
-                {(q.answer as string[] | null)?.join(' / ') ?? '-'}
-              </span>
-            </div>
-          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -380,103 +273,19 @@ export function QuestionCard({
       )}
 
       {!isExam && answered && (
-        <>
-          <div
-            className={cx(
-              'mt-4 rounded-xl border px-4 py-3.5 text-sm animate-pop',
-              correct ? 'border-ok/45 bg-oksoft text-okink' : 'border-line bg-surface text-ink'
-            )}
-          >
-            <div className={cx('flex items-center gap-1.5 font-semibold', !correct && 'text-bad')}>
-              {correct ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
-              {correct ? '回答正确' : '回答有误'}
-            </div>
-            {!correct && (
-              <div className="mt-2 space-y-2">
-                <div className="text-xs sm:text-[0.8rem] leading-relaxed text-badink/80 break-words">
-                  <span className="font-medium opacity-80">你的答案：</span>
-                  {answerDisplay(q, chosen)}
-                </div>
-                <div className="rounded-xl border border-ok/50 bg-oksoft px-3.5 py-3 text-okink shadow-[0_0_0_3px_color-mix(in_srgb,var(--ok)_12%,transparent)]">
-                  <div className="flex items-center gap-1 text-[11px] font-bold tracking-wide opacity-85">
-                    <Check className="w-3.5 h-3.5" /> 正确答案
-                  </div>
-                  <div className="mt-1 text-[1.02rem] sm:text-[1.1rem] font-bold leading-relaxed break-words">
-                    {correctDisplay(q)}
-                  </div>
-                </div>
-              </div>
-            )}
-            {!correct && q.type === 'fill' && onSelfEval && (
-              <button className="btn btn-sm mt-2.5" onClick={onSelfEval}>
-                我答对了，按自评改判正确
-              </button>
-            )}
-            {drillInfo?.isDrill && (
-              <div
-                className={cx(
-                  'mt-2.5 rounded-lg border px-3 py-2 text-xs font-medium leading-relaxed',
-                  drillInfo.streak >= drillInfo.target
-                    ? 'border-ok/45 bg-oksoft text-okink'
-                    : 'border-warn/40 bg-warnsoft/70 text-warnink'
-                )}
-              >
-                {drillInfo.streak >= drillInfo.target
-                  ? `错题速记完成：已连续答对 ${drillInfo.target} 次，本题回到正常复习`
-                  : correct
-                    ? `错题速记进度：连续答对 ${drillInfo.streak}/${drillInfo.target} 次，还需再连对 ${Math.max(0, drillInfo.target - drillInfo.streak)} 次`
-                    : `错题速记：连续答对已清零（0/${drillInfo.target}），本题会自动再次出现`}
-              </div>
-            )}
-            {(() => {
-              const r = normalizeRecord(record);
-              if (!r) return null;
-              return (
-                <div
-                  className={cx(
-                    'mt-2.5 pt-2.5 border-t text-xs flex items-center gap-1.5 flex-wrap',
-                    correct ? 'border-current/15 opacity-85' : 'border-line text-muted'
-                  )}
-                >
-                  <span className="font-semibold">题数间隔复习</span>
-                  {r.lastCorrect === false ? (
-                    <span>
-                      {drillEnabled
-                        ? '答错已进入错题速记，并重置为立即到期（进入错题本）'
-                        : '答错已重置：立即到期（进入错题本，智能复习优先回归）'}
-                    </span>
-                  ) : (
-                    <span>
-                      下次复习：{nextReviewLabel(r, currentSeq)}（当前间隔 {r.interval} 题）
-                    </span>
-                  )}
-                </div>
-              );
-            })()}
+        <div className="mt-4 rounded-xl bg-surface2 border border-line animate-pop overflow-hidden">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-muted px-4 pt-3 pb-1.5">
+            <Lightbulb className="w-3.5 h-3.5" /> 解析
           </div>
-          <div className="mt-3 rounded-xl bg-surface2 border border-line animate-pop overflow-hidden">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted px-4 pt-3 pb-1.5">
-              <Lightbulb className="w-3.5 h-3.5" /> 解析
-            </div>
-            {/* 解析内容框内滚动：长解析不把卡片撑高，外部「上一题 / 下一题」按钮保持独立就近可用 */}
-            <div className="explain-scroll px-4 pb-3 max-h-[30vh] sm:max-h-[280px] overflow-y-auto">
-              {q.explanation ? (
-                <RichText text={q.explanation} className="text-sm leading-relaxed pr-1.5" />
-              ) : (
-                <div className="text-sm text-muted">暂无解析</div>
-              )}
-            </div>
-          </div>
-          <div className="mt-3 flex justify-end">
-            {hideRedo ? (
-              <span className="text-[11px] text-muted">错题速记中：本题会自动再次出现，无需重做</span>
+          {/* 解析内容框内滚动：长解析不把卡片撑高 */}
+          <div className="explain-scroll px-4 pb-3 max-h-[30vh] sm:max-h-[280px] overflow-y-auto">
+            {q.explanation ? (
+              <RichText text={q.explanation} className="text-sm leading-relaxed pr-1.5" />
             ) : (
-              <button className="btn btn-sm btn-ghost text-muted" onClick={onRedo}>
-                <RotateCcw className="w-3.5 h-3.5" /> 重做本题
-              </button>
+              <div className="text-sm text-muted">暂无解析</div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );
