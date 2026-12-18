@@ -1166,22 +1166,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                 }
                 onToggleFav={() => void toggleFav(q.id)}
               />
-              {/* 独立答题反馈卡（回答正确/有误、正确答案、速记进度、题数间隔复习、重做入口） */}
-              {mode !== 'exam' && answeredState && (
-                <QuestionFeedback
-                  q={q}
-                  chosen={answeredState.chosen}
-                  correct={answeredState.correct}
-                  record={record}
-                  currentSeq={seqNow}
-                  drillInfo={drillInfo}
-                  drillEnabled={isLiveMode}
-                  hideRedo={isDrillSlot}
-                  onRedo={() => handleRedo(q)}
-                  onSelfEval={() => handleSelfEval(q)}
-                />
-              )}
-              {/* 题目框：只包含题目本身（题干 + 选项/输入 + 提交）与解析 */}
+              {/* 题目框：只包含题目本身（题干 + 选项/输入 + 提交）与解析（解析紧跟选项之后） */}
               <div className="relative touch-pan-y">
                 <div
                   ref={swipeRef}
@@ -1223,6 +1208,21 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
+              {/* 独立答题反馈卡（选项之后）：回答正确/有误、正确答案、速记进度、题数间隔复习、重做入口 */}
+              {mode !== 'exam' && answeredState && (
+                <QuestionFeedback
+                  q={q}
+                  chosen={answeredState.chosen}
+                  correct={answeredState.correct}
+                  record={record}
+                  currentSeq={seqNow}
+                  drillInfo={drillInfo}
+                  drillEnabled={isLiveMode}
+                  hideRedo={isDrillSlot}
+                  onRedo={() => handleRedo(q)}
+                  onSelfEval={() => handleSelfEval(q)}
+                />
+              )}
               <div className="practice-nav-sticky">
                 <div className="card px-2 py-2 sm:px-3 bg-surface/95 backdrop-blur-xl !border-line shadow-[0_12px_30px_-18px_rgba(0,0,0,0.4)] flex items-center gap-2 sm:gap-3">
                   <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
