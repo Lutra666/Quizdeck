@@ -68,6 +68,8 @@ export interface QuestionCardProps {
   drillInfo?: { isDrill: boolean; streak: number; target: number };
   drillEnabled?: boolean;
   hideRedo?: boolean;
+  /** 题目出处（题库来源），展示在题卡信息栏 */
+  sourceLabel?: string;
 }
 
 export function QuestionCard({
@@ -93,8 +95,10 @@ export function QuestionCard({
   drillInfo,
   drillEnabled,
   hideRedo,
+  sourceLabel,
 }: QuestionCardProps) {
   const [multiSel, setMultiSel] = useState<number[]>([]);
+  const [singleSel, setSingleSel] = useState<number | null>(null);
   const [fillText, setFillText] = useState('');
   const mastery = masteryOf(record);
 
@@ -110,6 +114,7 @@ export function QuestionCard({
     }
     if (!answered) {
       if (q.type === 'multi') return multiSel.includes(i) ? 'selected' : 'idle';
+      if (q.type === 'single' || q.type === 'judge') return singleSel === i ? 'selected' : 'idle';
       return 'idle';
     }
     const correctOpt =
@@ -138,10 +143,11 @@ export function QuestionCard({
       return;
     }
     if (answered) return;
-    if (q.type === 'single' || q.type === 'judge') {
-      onSubmit(i);
-    } else if (q.type === 'multi') {
+    if (q.type === 'multi') {
       setMultiSel((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i].sort((a, b) => a - b)));
+    } else {
+      // 单选 / 判断：点击只选中，需再点「提交答案」确认（避免误触直接判题）
+      setSingleSel(i);
     }
   };
 
@@ -149,30 +155,52 @@ export function QuestionCard({
     if (!multiSel.length) return;
     onSubmit([...multiSel].sort((a, b) => a - b));
   };
+  const submitSingle = () => {
+    if (singleSel === null) return;
+    onSubmit(singleSel);
+  };
   const submitFill = () => {
     if (!fillText.trim()) return;
     onSubmit(fillText.trim());
   };
 
-  // 多选题键盘提交：Enter 提交（焦点在选项上时也提交已选答案）；空格在非按钮焦点下提交
+  // 选项题键盘操作（非考试）：1–6 / A–F 选择（多选切换），Enter / 空格 提交已选答案
   useEffect(() => {
-    if (isExam || answered || q.type !== 'multi') return;
+    if (isExam || answered || q.type === 'fill') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
       if (document.querySelector('[role="dialog"]')) return;
-      if (e.key === 'Enter') {
-        if (!multiSel.length) return;
+      const focused = document.activeElement as HTMLElement | null;
+      const onOptionBtn = !!focused?.closest?.('.opt');
+      let idx = -1;
+      if (/^[1-6]$/.test(e.key)) idx = Number(e.key) - 1;
+      else if (/^[a-fA-F]$/.test(e.key)) idx = e.key.toLowerCase().charCodeAt(0) - 97;
+      if (idx >= 0) {
+        if (idx >= q.options.length) return;
         e.preventDefault();
-        submitMulti();
-      } else if (e.key === ' ') {
-        // 焦点在按钮/链接上时保留空格的原生激活行为
-        const focused = document.activeElement as HTMLElement | null;
-        if (focused && (focused.tagName === 'BUTTON' || focused.tagName === 'A')) return;
-        if (!multiSel.length) return;
-        e.preventDefault();
-        submitMulti();
+        if (q.type === 'multi') {
+          setMultiSel((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : [...cur, idx].sort((a, b) => a - b)));
+        } else {
+          setSingleSel(idx);
+        }
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') {
+        // 焦点在按钮/链接上时保留其原生激活（空格不劫持；Enter 仅在选项按钮上改为提交已选答案）
+        if (focused && (focused.tagName === 'BUTTON' || focused.tagName === 'A')) {
+          if (!(e.key === 'Enter' && onOptionBtn)) return;
+        }
+        if (q.type === 'multi') {
+          if (!multiSel.length) return;
+          e.preventDefault();
+          submitMulti();
+        } else {
+          if (singleSel === null) return;
+          e.preventDefault();
+          submitSingle();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -186,8 +214,17 @@ export function QuestionCard({
           <span className="font-semibold text-ink text-sm">
             第 {index + 1} <span className="text-muted font-normal">/ {total} 题</span>
           </span>
-          <span className="chip bg-primarysoft text-primaryink">{TYPE_LABEL[q.type]}</span>
-          <span className="chip bg-surface2 border border-line text-muted max-w-[9rem] truncate">{q.tag}</span>
+          <span className="chip bg-primarysoft text-primaryink">题型：{TYPE_LABEL[q.type]}</span>
+          <span className="chip bg-surface2 border border-line text-muted max-w-[11rem]" title={`知识点：${q.tag || '未分类'}`}>
+            <span className="opacity-70 shrink-0">知识点：</span>
+            <span className="truncate min-w-0">{q.tag || '未分类'}</span>
+          </span>
+          {sourceLabel && (
+            <span className="chip bg-surface2 border border-line text-muted max-w-[13rem] sm:max-w-[18rem]" title={`出处：${sourceLabel}`}>
+              <span className="opacity-70 shrink-0">出处：</span>
+              <span className="truncate min-w-0">{sourceLabel}</span>
+            </span>
+          )}
           {drillInfo?.isDrill && (
             <span className="chip bg-warnsoft text-warnink inline-flex items-center gap-1">
               <BookMarked className="w-3 h-3" /> 错题速记 · 连对 {Math.min(drillInfo.streak, drillInfo.target)}/{drillInfo.target}
@@ -317,14 +354,24 @@ export function QuestionCard({
                     正确答案
                   </span>
                 )}
-                {q.type === 'multi' && !isExam && !answered && (st === 'selected' ? <Check className="w-4 h-4 text-primary mt-1" /> : null)}
+                {!isExam && !answered && st === 'selected' && <Check className="w-4 h-4 text-primary mt-1 shrink-0" />}
               </button>
             );
           })}
-          {q.type === 'multi' && !isExam && !answered && (
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="text-xs text-muted">多选题：选出全部正确选项后提交（全对才算对）</span>
-              <button className="btn btn-primary shrink-0" onClick={submitMulti} disabled={!multiSel.length}>
+          {!isExam && !answered && (
+            <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+              <span className="text-xs text-muted">
+                {q.type === 'multi'
+                  ? '多选题：选出全部正确选项后提交（全对才算对）'
+                  : q.type === 'judge'
+                    ? '判断题：点击选项后点「提交答案」确认'
+                    : '单选题：点击选项后点「提交答案」确认'}
+              </span>
+              <button
+                className="btn btn-primary shrink-0"
+                onClick={q.type === 'multi' ? submitMulti : submitSingle}
+                disabled={q.type === 'multi' ? !multiSel.length : singleSel === null}
+              >
                 <Send className="w-4 h-4" /> 提交答案
               </button>
             </div>

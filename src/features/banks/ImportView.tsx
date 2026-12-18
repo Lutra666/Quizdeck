@@ -626,8 +626,8 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-                      <span className="chip bg-primarysoft text-primaryink">{TYPE_LABEL[q.type]}</span>
-                      <span className="chip bg-surface2 border border-line text-muted">{q.tag}</span>
+                      <span className="chip bg-primarysoft text-primaryink">题型：{TYPE_LABEL[q.type]}</span>
+                      <span className="chip bg-surface2 border border-line text-muted">知识点：{q.tag || '未分类'}</span>
                       {q.issues.map((iss, k) => (
                         <span key={k} className="chip bg-warnsoft text-warnink inline-flex items-center gap-1">
                           <AlertTriangle className="w-3 h-3" /> {iss.message}

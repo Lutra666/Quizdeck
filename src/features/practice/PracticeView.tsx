@@ -721,18 +721,14 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       if (/^[1-6]$/.test(e.key)) idx = Number(e.key) - 1;
       else if (/^[a-fA-F]$/.test(e.key)) idx = e.key.toLowerCase().charCodeAt(0) - 97;
       if (idx < 0) return;
-      if (mode === 'exam') {
-        if (idx >= cur.options.length) return;
-        if (cur.type === 'multi') {
-          handleExamToggle(cur, idx);
-        } else if (cur.type === 'single' || cur.type === 'judge') {
-          handleExamChange(cur, idx);
-        }
-        return;
-      }
+      // 非考试模式：选项选择与提交由 QuestionCard 内部键盘逻辑处理（单/多选均先选后提交）
+      if (mode !== 'exam') return;
       if (idx >= cur.options.length) return;
-      if (!!answeredState) return;
-      if (cur.type === 'single' || cur.type === 'judge') void handleAnswer(cur, idx);
+      if (cur.type === 'multi') {
+        handleExamToggle(cur, idx);
+      } else if (cur.type === 'single' || cur.type === 'judge') {
+        handleExamChange(cur, idx);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1177,6 +1173,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                     drillInfo={drillInfo}
                     drillEnabled={isLiveMode}
                     hideRedo={isDrillSlot}
+                    sourceLabel={bank ? bank.source || bank.name : undefined}
                     examAnswer={exam?.answers[q.id]}
                     onExamChange={(ans) => handleExamChange(q, ans)}
                     onExamToggle={(idx) => handleExamToggle(q, idx)}
@@ -1249,7 +1246,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
               <div className="text-center text-[11px] text-muted sm:hidden -mt-1">左右滑动切换题目，滑到一半会显示方向提示</div>
               <div className="text-center text-[11px] text-muted hidden sm:block desktop-only-hint pt-1">
                 快捷键：<span className="kbd">1</span>–<span className="kbd">6</span> / <span className="kbd">A</span>–<span className="kbd">F</span> 选择选项，
-                <span className="kbd">Enter</span> / <span className="kbd">空格</span> 提交多选，<span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
+                <span className="kbd">Enter</span> / <span className="kbd">空格</span> 提交答案，<span className="kbd">←</span> <span className="kbd">→</span> 上一题 / 下一题
               </div>
             </>
           ) : (

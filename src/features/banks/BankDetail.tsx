@@ -263,8 +263,8 @@ export function BankDetail({ id }: { id: string }) {
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-                      <span className="chip bg-primarysoft text-primaryink">{TYPE_LABEL[item.type]}</span>
-                      <span className="chip bg-surface2 border border-line text-muted">{item.tag}</span>
+                      <span className="chip bg-primarysoft text-primaryink">题型：{TYPE_LABEL[item.type]}</span>
+                      <span className="chip bg-surface2 border border-line text-muted">知识点：{item.tag || '未分类'}</span>
                     </div>
                     <div className="text-[0.95rem] font-medium leading-relaxed">
                       <RichText text={item.stem} />
