@@ -1166,3 +1166,26 @@ html[data-mode="dark"] .rich-pre {
     padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
   }
 }
+
+/* 解析框内部滚动：长解析在框内滚动查看，外部题目导航按钮（上一题/下一题）保持独立、不被解析撑远 */
+.explain-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+.explain-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.explain-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.explain-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+  border-radius: 999px;
+}
+.explain-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 65%, transparent);
+}

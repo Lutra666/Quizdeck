@@ -454,15 +454,18 @@ export function QuestionCard({
               );
             })()}
           </div>
-          <div className="mt-3 rounded-lg bg-surface2 border border-line px-4 py-3 animate-pop">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted mb-1">
+          <div className="mt-3 rounded-xl bg-surface2 border border-line animate-pop overflow-hidden">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted px-4 pt-3 pb-1.5">
               <Lightbulb className="w-3.5 h-3.5" /> 解析
             </div>
-            {q.explanation ? (
-              <RichText text={q.explanation} className="text-sm leading-relaxed" />
-            ) : (
-              <div className="text-sm text-muted">暂无解析</div>
-            )}
+            {/* 解析内容框内滚动：长解析不把卡片撑高，外部「上一题 / 下一题」按钮保持独立就近可用 */}
+            <div className="explain-scroll px-4 pb-3 max-h-[30vh] sm:max-h-[280px] overflow-y-auto">
+              {q.explanation ? (
+                <RichText text={q.explanation} className="text-sm leading-relaxed pr-1.5" />
+              ) : (
+                <div className="text-sm text-muted">暂无解析</div>
+              )}
+            </div>
           </div>
           <div className="mt-3 flex justify-end">
             {hideRedo ? (
