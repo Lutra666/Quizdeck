@@ -30,6 +30,8 @@ import {
   totalAttempts,
 } from '@shared/mastery';
 import { questionsToAnkiCSV, questionsToWrongPaper } from '@shared/csv';
+import { DRILL_TARGET_STREAK, applyDrillAnswer, registerNormalWrong, scheduleMissingDrills } from '@shared/drill';
+import type { DrillMeta, LiveItem } from '@shared/drill';
 import { useApp } from '@/store';
 import { api } from '@/api';
 import { RichText } from '@/lib/rich';
@@ -158,6 +160,9 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const [wrongTick, setWrongTick] = useState(0);
   const [batchOpen, setBatchOpen] = useState(false);
   const [swipeHint, setSwipeHint] = useState<0 | -1 | 1>(0);
+  const [liveItems, setLiveItems] = useState<LiveItem[]>([]);
+  const [slotAnswers, setSlotAnswers] = useState<Record<string, AnsweredState>>({});
+  const [drillMeta, setDrillMeta] = useState<Record<string, DrillMeta>>({});
 
   const [reviewSession, setReviewSession] = useState<ReviewSession | null>(null);
   const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData | null>(null);
@@ -166,6 +171,10 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const swipeHintRef = useRef<0 | -1 | 1>(0);
   const autoNextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const goNextRef = useRef<() => void>(() => {});
+  const liveItemsRef = useRef<LiveItem[]>([]);
+  const slotAnswersRef = useRef<Record<string, AnsweredState>>({});
+  const drillMetaRef = useRef<Record<string, DrillMeta>>({});
+  const drillSeqRef = useRef(0);
 
   const [exam, setExam] = useState<ExamState | null>(null);
   const [examResult, setExamResult] = useState<ExamResultData | null>(null);
@@ -206,11 +215,21 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     } else if (mode === 'fav') list = list.filter((q) => pr?.favIds.includes(q.id));
     else if (mode === 'random') list = shuffle(list);
     setSnapshot(list);
+    // 每次重建题目快照（切换模式/分类/错题范围等）都重置错题速记队列
+    const normals: LiveItem[] = list.map((qq, i) => ({ key: `n:${i}:${qq.id}`, q: qq, kind: 'normal' }));
+    liveItemsRef.current = normals;
+    slotAnswersRef.current = {};
+    drillMetaRef.current = {};
+    setLiveItems(normals);
+    setSlotAnswers({});
+    setDrillMeta({});
     const pi = pendingIndexRef.current;
     pendingIndexRef.current = null;
     setIndex(pi !== null ? Math.min(Math.max(0, pi), Math.max(0, list.length - 1)) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bankVersion, mode, tag, enterNonce, wrongScope, wrongSort, wrongTick]);
+
+  const isLiveMode = mode !== 'review' && mode !== 'exam';
 
   const order: Question[] = useMemo(() => {
     if (mode === 'review') return reviewSession?.questions ?? [];
@@ -218,11 +237,20 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     return snapshot;
   }, [mode, reviewSession, exam, snapshot]);
 
-  useEffect(() => {
-    if (order.length && index > order.length - 1) setIndex(order.length - 1);
-  }, [order.length, index]);
+  // 实际展示/导航队列：普通模式为「正常题目 + 错题速记插入位」，智能复习/考试为题单本身
+  const queueItems: LiveItem[] = useMemo(() => {
+    if (mode === 'review' || mode === 'exam') {
+      return order.map((qq, i) => ({ key: `b:${i}:${qq.id}`, q: qq, kind: 'normal' as const }));
+    }
+    return liveItems;
+  }, [mode, order, liveItems]);
 
-  const q = order[index] ?? null;
+  useEffect(() => {
+    if (queueItems.length && index > queueItems.length - 1) setIndex(queueItems.length - 1);
+  }, [queueItems.length, index]);
+
+  const currentItem = queueItems[index] ?? null;
+  const q = currentItem?.q ?? null;
   const record = q ? progress?.records[q.id] : undefined;
   const redoNonce = q ? redoIds[q.id] : undefined;
 
@@ -230,7 +258,9 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   if (q) {
     if (mode === 'review') answeredState = reviewSession?.answers[index] ?? null;
     else if (mode !== 'exam') {
-      if (record && record.attempts > 0 && redoNonce === undefined) {
+      if (isLiveMode && currentItem?.kind === 'drill') {
+        answeredState = slotAnswers[currentItem.key] ?? null;
+      } else if (record && record.attempts > 0 && redoNonce === undefined) {
         answeredState = { chosen: record.lastAnswer, correct: record.lastCorrect };
       }
     }
@@ -324,6 +354,20 @@ export function PracticeView({ preset }: { preset?: string | null }) {
 
   /* ---------- 作答 ---------- */
 
+  const ensureDrillsScheduled = (fromIndex: number) => {
+    const nextItems = scheduleMissingDrills(
+      liveItemsRef.current,
+      slotAnswersRef.current,
+      drillMetaRef.current,
+      fromIndex,
+      () => `d:${drillSeqRef.current++}`
+    );
+    if (nextItems !== liveItemsRef.current) {
+      liveItemsRef.current = nextItems;
+      setLiveItems(nextItems);
+    }
+  };
+
   const handleAnswer = async (question: Question, answer: unknown, selfCorrect = false) => {
     const correctNow = selfCorrect || gradeAnswer(question, answer);
     if (correctNow) hapticCorrect();
@@ -365,7 +409,38 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       if (correct) scheduleAutoNext();
       return;
     }
-    await submitAnswers([{ questionId: question.id, answer, selfCorrect }]);
+    // ---------- 错题速记模式（顺序练习 / 随机 / 错题本 / 收藏夹） ----------
+    const curItem = isLiveMode ? queueItems[index] ?? null : null;
+    const submitPromise = submitAnswers([{ questionId: question.id, answer, selfCorrect }]);
+    if (curItem && curItem.kind === 'drill') {
+      const prevAnsMap = slotAnswersRef.current;
+      const nextAnsMap = { ...prevAnsMap, [curItem.key]: { chosen: answer, correct: correctNow } };
+      slotAnswersRef.current = nextAnsMap;
+      setSlotAnswers(nextAnsMap);
+      const prevMeta = drillMetaRef.current;
+      const nextEntry = applyDrillAnswer(prevMeta[question.id], question, correctNow);
+      const nextMeta = { ...prevMeta, [question.id]: nextEntry };
+      drillMetaRef.current = nextMeta;
+      setDrillMeta(nextMeta);
+      if (nextEntry.done) {
+        toast(`已连续答对 ${DRILL_TARGET_STREAK} 次，本题回到正常复习`, 'ok');
+      }
+      // 未完成时自动排下一次出现；完成后其余速记题继续补位
+      ensureDrillsScheduled(index);
+    } else if (curItem && curItem.kind === 'normal') {
+      if (!correctNow) {
+        const prevMeta = drillMetaRef.current;
+        const wasActive = Object.values(prevMeta).some((m) => !m.done);
+        const nextMeta = registerNormalWrong(prevMeta, question);
+        drillMetaRef.current = nextMeta;
+        setDrillMeta(nextMeta);
+        ensureDrillsScheduled(index);
+        if (!wasActive) toast('已进入错题速记模式：错题会穿插出现，连续答对 3 次后恢复正常复习', 'info');
+      } else {
+        ensureDrillsScheduled(index);
+      }
+    }
+    await submitPromise;
     setRedoIds((prev) => {
       if (!(question.id in prev)) return prev;
       const next = { ...prev };
@@ -539,16 +614,16 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const goNext = () => {
     clearAutoNext();
     if (mode === 'review') {
-      if (index >= order.length - 1) finishReview();
+      if (index >= queueItems.length - 1) finishReview();
       else setIndex((i) => i + 1);
       return;
     }
     if (mode === 'exam') {
-      if (index < order.length - 1) setIndex((i) => i + 1);
+      if (index < queueItems.length - 1) setIndex((i) => i + 1);
       else toast('已经是最后一题，点击「交卷」结束考试', 'info');
       return;
     }
-    if (index < order.length - 1) setIndex((i) => i + 1);
+    if (index < queueItems.length - 1) setIndex((i) => i + 1);
     else toast('已经是最后一题', 'info');
   };
   goNextRef.current = goNext;
@@ -592,7 +667,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       start.horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
     }
     if (!start.horizontal) return;
-    const canGo = dx < 0 ? index < order.length - 1 : index > 0;
+    const canGo = dx < 0 ? index < queueItems.length - 1 : index > 0;
     const limited = Math.max(-96, Math.min(96, dx * 0.5));
     const offset = canGo ? limited : limited * 0.18;
     const el = swipeRef.current;
@@ -610,7 +685,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
     if (dx < 0) {
       // 左滑切下一题（最后一题不自动交卷/完成，避免误触）
-      if (index < order.length - 1) goNext();
+      if (index < queueItems.length - 1) goNext();
     } else if (index > 0) {
       goPrev();
     }
@@ -630,7 +705,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       if (document.querySelector('[role="dialog"]')) return;
       if (sheetOpen || examStartOpen) return;
       if (reviewSummary || (mode === 'exam' && examResult)) return;
-      const cur = order[index];
+      const cur = queueItems[index]?.q;
       if (!cur) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -722,19 +797,38 @@ export function PracticeView({ preset }: { preset?: string | null }) {
 
   /* ---------- 渲染 ---------- */
 
+  const basePos = q ? order.findIndex((x) => x.id === q.id) : -1;
+  const baseIndex = basePos >= 0 ? basePos : 0;
   const cardKey = q
-    ? `${q.id}:${mode}:${redoIds[q.id] ?? 0}:${mode === 'review' ? `${index}:${redoReviewTick}` : 0}`
+    ? `${currentItem?.key || q.id}:${mode}:${redoIds[q.id] ?? 0}:${mode === 'review' ? `${index}:${redoReviewTick}` : 0}`
     : 'none';
 
   const inExamRunning = mode === 'exam' && !!exam;
   const showExamResult = mode === 'exam' && !!examResult;
   const showReviewSummary = mode === 'review' && !!reviewSummary;
 
+  const activeDrills = useMemo(() => Object.values(drillMeta).filter((m) => !m.done), [drillMeta]);
+  const isDrillSlot = isLiveMode && currentItem?.kind === 'drill';
+  const curDrillMeta = q ? drillMeta[q.id] : undefined;
+  const drillInfo = isLiveMode && q ? { isDrill: isDrillSlot, streak: curDrillMeta?.streak ?? 0, target: DRILL_TARGET_STREAK } : undefined;
+
+  const jumpToBase = (i: number) => {
+    clearAutoNext();
+    if (mode === 'review' || mode === 'exam') {
+      setIndex(i);
+      return;
+    }
+    const target = order[i];
+    if (!target) return;
+    const pos = queueItems.findIndex((it) => it.kind === 'normal' && it.q.id === target.id);
+    if (pos >= 0) setIndex(pos);
+  };
+
   // 刷题 / 考试期间保持屏幕常亮，避免做一半锁屏
   useWakeLock(!!q && !showExamResult && !showReviewSummary);
 
   const handleWrongMark = async (questionId: string, mark: 'in' | 'out') => {
-    pendingIndexRef.current = index;
+    pendingIndexRef.current = Math.max(0, basePos);
     await setWrongMark(questionId, mark);
     setWrongTick((n) => n + 1);
     toast(mark === 'out' ? '已移出错题本（归入已纠正）' : '已重新加入错题本', 'ok');
@@ -932,6 +1026,30 @@ export function PracticeView({ preset }: { preset?: string | null }) {
         </div>
       )}
 
+      {/* 错题速记模式横幅 */}
+      {isLiveMode && activeDrills.length > 0 && !showExamResult && !showReviewSummary && (
+        <div
+          className="card px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap !border-warn/40 !bg-warnsoft/60 text-warnink animate-pop"
+          role="status"
+        >
+          <div className="flex items-center gap-2 text-xs font-medium">
+            <Brain className="w-4 h-4 shrink-0" />
+            错题速记模式进行中：{activeDrills.length} 道题会持续穿插出现，连续答对 3 次后回到正常复习
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {activeDrills.map((m) => (
+              <span
+                key={m.q.id}
+                className="chip bg-surface border border-warn/40 text-warnink font-normal"
+                title={m.q.stem.slice(0, 60)}
+              >
+                {m.q.tag || '错题'} · 连对 {Math.min(m.streak, 3)}/3
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 考试倒计时条 */}
       {inExamRunning && (
         <div className="card px-4 py-2.5 flex items-center justify-between gap-3 sticky sticky-safe-top z-20 !border-primary/40 bg-surface/95 backdrop-blur animate-pop">
@@ -1047,7 +1165,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                   <QuestionCard
                     key={cardKey}
                     q={q}
-                    index={index}
+                    index={mode === 'review' || mode === 'exam' ? index : baseIndex}
                     total={order.length}
                     answered={!!answeredState}
                     chosen={answeredState?.chosen}
@@ -1056,6 +1174,9 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                     record={record}
                     currentSeq={seqNow}
                     isExam={mode === 'exam'}
+                    drillInfo={drillInfo}
+                    drillEnabled={isLiveMode}
+                    hideRedo={isDrillSlot}
                     examAnswer={exam?.answers[q.id]}
                     onExamChange={(ans) => handleExamChange(q, ans)}
                     onExamToggle={(idx) => handleExamToggle(q, idx)}
@@ -1093,10 +1214,12 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                   <ChevronLeft className="w-4 h-4" /> 上一题
                 </button>
                 <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
-                  {index + 1} / {order.length}
+                  {isDrillSlot
+                    ? `错题速记 · 连对 ${Math.min(drillInfo?.streak ?? 0, 3)}/3`
+                    : `${(mode === 'review' || mode === 'exam' ? index : baseIndex) + 1} / ${order.length}`}
                 </span>
                 {mode === 'exam' ? (
-                  index < order.length - 1 ? (
+                  index < queueItems.length - 1 ? (
                     <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
                       下一题 <ChevronRight className="w-4 h-4" />
                     </button>
@@ -1107,7 +1230,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                   )
                 ) : mode === 'review' ? (
                   <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
-                    {index < order.length - 1 ? (
+                    {index < queueItems.length - 1 ? (
                       <>
                         下一题 <ChevronRight className="w-4 h-4" />
                       </>
@@ -1118,7 +1241,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                     )}
                   </button>
                 ) : (
-                  <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= order.length - 1}>
+                  <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= queueItems.length - 1}>
                     下一题 <ChevronRight className="w-4 h-4" />
                   </button>
                 )}
@@ -1145,12 +1268,9 @@ export function PracticeView({ preset }: { preset?: string | null }) {
           <aside className="hidden xl:block sticky sticky-safe-top" aria-label="答题卡">
             <PracticeRail
               order={order}
-              index={index}
+              index={mode === 'review' || mode === 'exam' ? index : baseIndex}
               statusOf={statusOf}
-              onJump={(i) => {
-                clearAutoNext();
-                setIndex(i);
-              }}
+              onJump={jumpToBase}
               favIds={progress?.favIds}
               mode={mode}
               stats={stats}
@@ -1163,11 +1283,8 @@ export function PracticeView({ preset }: { preset?: string | null }) {
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         questions={order}
-        currentIndex={index}
-        onJump={(i) => {
-          clearAutoNext();
-          setIndex(i);
-        }}
+        currentIndex={mode === 'review' || mode === 'exam' ? index : baseIndex}
+        onJump={jumpToBase}
         statusOf={statusOf}
         favIds={progress?.favIds}
         title={mode === 'exam' ? '考试答题卡' : '答题卡'}

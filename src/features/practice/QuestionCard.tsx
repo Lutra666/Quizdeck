@@ -64,6 +64,10 @@ export interface QuestionCardProps {
   /** 错题本模式：单题「移出错题本 / 加入错题本」按钮 */
   wrongActionLabel?: string;
   onWrongAction?: () => void;
+  /** 错题速记模式：当前展示位是否为速记重复位，以及连续答对进度 */
+  drillInfo?: { isDrill: boolean; streak: number; target: number };
+  drillEnabled?: boolean;
+  hideRedo?: boolean;
 }
 
 export function QuestionCard({
@@ -86,6 +90,9 @@ export function QuestionCard({
   onSelfEval,
   wrongActionLabel,
   onWrongAction,
+  drillInfo,
+  drillEnabled,
+  hideRedo,
 }: QuestionCardProps) {
   const [multiSel, setMultiSel] = useState<number[]>([]);
   const [fillText, setFillText] = useState('');
@@ -181,6 +188,11 @@ export function QuestionCard({
           </span>
           <span className="chip bg-primarysoft text-primaryink">{TYPE_LABEL[q.type]}</span>
           <span className="chip bg-surface2 border border-line text-muted max-w-[9rem] truncate">{q.tag}</span>
+          {drillInfo?.isDrill && (
+            <span className="chip bg-warnsoft text-warnink inline-flex items-center gap-1">
+              <BookMarked className="w-3 h-3" /> 错题速记 · 连对 {Math.min(drillInfo.streak, drillInfo.target)}/{drillInfo.target}
+            </span>
+          )}
           {!isExam && (
             <span className="inline-flex items-center gap-1 text-[11px]">
               <span className={cx('w-1.5 h-1.5 rounded-full', MASTERY_DOT[mastery])} />
@@ -353,6 +365,22 @@ export function QuestionCard({
                 我答对了，按自评改判正确
               </button>
             )}
+            {drillInfo?.isDrill && (
+              <div
+                className={cx(
+                  'mt-2.5 rounded-lg border px-3 py-2 text-xs font-medium leading-relaxed',
+                  drillInfo.streak >= drillInfo.target
+                    ? 'border-ok/45 bg-oksoft text-okink'
+                    : 'border-warn/40 bg-warnsoft/70 text-warnink'
+                )}
+              >
+                {drillInfo.streak >= drillInfo.target
+                  ? `错题速记完成：已连续答对 ${drillInfo.target} 次，本题回到正常复习`
+                  : correct
+                    ? `错题速记进度：连续答对 ${drillInfo.streak}/${drillInfo.target} 次，还需再连对 ${Math.max(0, drillInfo.target - drillInfo.streak)} 次`
+                    : `错题速记：连续答对已清零（0/${drillInfo.target}），本题会自动再次出现`}
+              </div>
+            )}
             {(() => {
               const r = normalizeRecord(record);
               if (!r) return null;
@@ -365,7 +393,11 @@ export function QuestionCard({
                 >
                   <span className="font-semibold">题数间隔复习</span>
                   {r.lastCorrect === false ? (
-                    <span>答错已重置：立即到期（进入错题本，智能复习优先回归）</span>
+                    <span>
+                      {drillEnabled
+                        ? '答错已进入错题速记，并重置为立即到期（进入错题本）'
+                        : '答错已重置：立即到期（进入错题本，智能复习优先回归）'}
+                    </span>
                   ) : (
                     <span>
                       下次复习：{nextReviewLabel(r, currentSeq)}（当前间隔 {r.interval} 题）
@@ -386,9 +418,13 @@ export function QuestionCard({
             )}
           </div>
           <div className="mt-3 flex justify-end">
-            <button className="btn btn-sm btn-ghost text-muted" onClick={onRedo}>
-              <RotateCcw className="w-3.5 h-3.5" /> 重做本题
-            </button>
+            {hideRedo ? (
+              <span className="text-[11px] text-muted">错题速记中：本题会自动再次出现，无需重做</span>
+            ) : (
+              <button className="btn btn-sm btn-ghost text-muted" onClick={onRedo}>
+                <RotateCcw className="w-3.5 h-3.5" /> 重做本题
+              </button>
+            )}
           </div>
         </>
       )}
