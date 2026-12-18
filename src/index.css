@@ -1118,6 +1118,16 @@ html[data-mode="dark"] .rich-pre {
 .toast-host-safe {
   bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
+/* 侧边栏收起后的悬浮展开按钮（位置避开状态栏与屏幕挖孔） */
+.sidebar-expand-btn {
+  position: fixed;
+  z-index: 30;
+  left: calc(env(safe-area-inset-left, 0px) + 0.75rem);
+  top: calc(env(safe-area-inset-top, 0px) + 1rem);
+}
+.app-shell-offset {
+  transition: padding-left 0.2s ease;
+}
 /* 平板 / 桌面侧边栏布局（≥768px）安全区：侧边栏与主内容同样避开状态栏、挖孔与手势条 */
 .app-sidebar-safe {
   width: calc(228px + env(safe-area-inset-left, 0px));
@@ -1135,6 +1145,12 @@ html[data-mode="dark"] .rich-pre {
   }
   .app-shell-offset {
     padding-left: calc(228px + env(safe-area-inset-left, 0px));
+  }
+  .app-shell-offset.sidebar-collapsed {
+    padding-left: 0;
+  }
+  .app-shell-offset.sidebar-collapsed .app-main-safe {
+    padding-left: calc(env(safe-area-inset-left, 0px) + 3.5rem);
   }
   .app-main-safe {
     padding-top: calc(env(safe-area-inset-top, 0px) + 1.75rem);

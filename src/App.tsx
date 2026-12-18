@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ListChecks,
   Library,
@@ -10,6 +10,8 @@ import {
   AlertCircle,
   Info,
   TriangleAlert,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { AppProvider, useApp } from './store';
 import type { ViewName } from './store';
@@ -124,9 +126,31 @@ function BootError({ msg }: { msg: string }) {
   );
 }
 
+const SIDEBAR_COLLAPSED_KEY = 'quizdeck_sidebar_collapsed_v1';
+
+function loadSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function MainLayout() {
   const app = useApp();
   const { view, navigate, banks, activeBankId, setActiveBank, pendingCount, flushPending, sseConnected, isLocal, me } = app;
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(loadSidebarCollapsed);
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   let content: React.ReactNode = null;
   if (view === 'practice') {
@@ -172,14 +196,30 @@ function MainLayout() {
       <a href="#main-content" className="skip-link">
         跳到主要内容
       </a>
-      {/* 桌面侧边栏 */}
-      <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 bg-surface border-r border-line z-30 app-sidebar-safe">
+      {/* 桌面 / 平板侧边栏（可收起，状态记忆在本机） */}
+      <aside
+        aria-hidden={sidebarCollapsed || undefined}
+        inert={sidebarCollapsed ? true : undefined}
+        className={cx(
+          'hidden md:flex flex-col fixed inset-y-0 left-0 bg-surface border-r border-line z-30 app-sidebar-safe transition-transform duration-200 ease-out',
+          sidebarCollapsed && '-translate-x-full'
+        )}
+      >
         <div className="flex items-center gap-2.5 px-2 mb-6">
           <div className="seal w-9 h-9 text-lg shrink-0">题</div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="font-display font-extrabold text-[18px] leading-tight tracking-tight">刷题舱</div>
             <div className="text-[10px] text-muted tracking-[0.16em] uppercase mt-0.5">QuizDeck · {isLocal ? '主机' : '移动端'}</div>
           </div>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="shrink-0 p-1.5 -mr-1 rounded-lg text-muted hover:text-ink hover:bg-surface2 transition-colors cursor-pointer"
+            aria-label="收起侧边栏"
+            title="收起侧边栏"
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
         </div>
         <nav className="space-y-1">
           {NAV.map((item) => {
@@ -219,8 +259,21 @@ function MainLayout() {
         </div>
       </aside>
 
+      {/* 侧边栏收起后的悬浮展开按钮（仅平板 / 桌面布局） */}
+      {sidebarCollapsed && (
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          className="sidebar-expand-btn hidden md:flex items-center justify-center w-9 h-9 rounded-xl bg-surface border border-line shadow-card text-muted hover:text-ink hover:border-primary/50 transition-colors cursor-pointer"
+          aria-label="展开侧边栏"
+          title="展开侧边栏"
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+      )}
+
       {/* 主区域 */}
-      <div className="app-shell-offset min-h-screen flex flex-col">
+      <div className={cx('app-shell-offset min-h-screen flex flex-col', sidebarCollapsed && 'sidebar-collapsed')}>
         {/* 移动端顶栏 */}
         <header className="md:hidden sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-line px-4 pb-2.5 app-header-safe flex items-center gap-2.5">
           <div className="seal w-8 h-8 text-base shrink-0">题</div>
