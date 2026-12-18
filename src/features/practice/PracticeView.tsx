@@ -1206,42 +1206,44 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                   <ChevronRight className="w-4 h-4" />
                 </span>
               </div>
-              <div className="flex items-center gap-2 sm:gap-3">
-                <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
-                  <ChevronLeft className="w-4 h-4" /> 上一题
-                </button>
-                <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
-                  {isDrillSlot
-                    ? `错题速记 · 连对 ${Math.min(drillInfo?.streak ?? 0, 3)}/3`
-                    : `${(mode === 'review' || mode === 'exam' ? index : baseIndex) + 1} / ${order.length}`}
-                </span>
-                {mode === 'exam' ? (
-                  index < queueItems.length - 1 ? (
+              <div className="practice-nav-sticky">
+                <div className="card px-2 py-2 sm:px-3 bg-surface/95 backdrop-blur-xl !border-line shadow-[0_12px_30px_-18px_rgba(0,0,0,0.4)] flex items-center gap-2 sm:gap-3">
+                  <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
+                    <ChevronLeft className="w-4 h-4" /> 上一题
+                  </button>
+                  <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
+                    {isDrillSlot
+                      ? `错题速记 · 连对 ${Math.min(drillInfo?.streak ?? 0, 3)}/3`
+                      : `${(mode === 'review' || mode === 'exam' ? index : baseIndex) + 1} / ${order.length}`}
+                  </span>
+                  {mode === 'exam' ? (
+                    index < queueItems.length - 1 ? (
+                      <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
+                        下一题 <ChevronRight className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
+                        <Send className="w-4 h-4" /> 交卷
+                      </button>
+                    )
+                  ) : mode === 'review' ? (
                     <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
-                      下一题 <ChevronRight className="w-4 h-4" />
+                      {index < queueItems.length - 1 ? (
+                        <>
+                          下一题 <ChevronRight className="w-4 h-4" />
+                        </>
+                      ) : (
+                        <>
+                          完成本轮 <CheckCircle2 className="w-4 h-4" />
+                        </>
+                      )}
                     </button>
                   ) : (
-                    <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
-                      <Send className="w-4 h-4" /> 交卷
+                    <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= queueItems.length - 1}>
+                      下一题 <ChevronRight className="w-4 h-4" />
                     </button>
-                  )
-                ) : mode === 'review' ? (
-                  <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
-                    {index < queueItems.length - 1 ? (
-                      <>
-                        下一题 <ChevronRight className="w-4 h-4" />
-                      </>
-                    ) : (
-                      <>
-                        完成本轮 <CheckCircle2 className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= queueItems.length - 1}>
-                    下一题 <ChevronRight className="w-4 h-4" />
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
               <div className="text-center text-[11px] text-muted sm:hidden -mt-1">左右滑动切换题目，滑到一半会显示方向提示</div>
               <div className="text-center text-[11px] text-muted hidden sm:block desktop-only-hint pt-1">

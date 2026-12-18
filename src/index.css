@@ -1189,3 +1189,16 @@ html[data-mode="dark"] .rich-pre {
 .explain-scroll::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--muted) 65%, transparent);
 }
+
+/* 题目导航条（上一题/下一题）吸附在视口底部：解析或反馈展开时按钮不随内容移动；
+   手机端浮在底部导航上方，平板/桌面端贴近底部安全区 */
+.practice-nav-sticky {
+  position: sticky;
+  z-index: 20;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 768px) {
+  .practice-nav-sticky {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  }
+}
