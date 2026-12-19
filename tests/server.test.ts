@@ -275,6 +275,50 @@ describe('服务端 API 集成', () => {
     await j('POST', '/api/progress/builtin/reset', { scope: 'all' });
   });
 
+  it('一键分享 / 导入题库包：分享不含记录；导入为重名自动改名的副本；远程设备可用', async () => {
+    const share = await j('GET', '/api/banks/builtin/share');
+    expect(share.status).toBe(200);
+    expect(share.data.app).toBe('quizdeck-bank');
+    expect(share.data.version).toBe(1);
+    expect(share.data.bank.name).toContain('内置 30 题');
+    expect(share.data.bank.questions).toHaveLength(30);
+    const shareText = JSON.stringify(share.data);
+    expect(shareText).not.toContain('"records"');
+    expect(shareText).not.toContain('favIds');
+    expect(shareText).not.toContain('token');
+
+    // 远程设备也可分享
+    const remoteShare = await lanRequest(srv.port, { path: '/api/banks/builtin/share', headers: { 'X-Device-Token': token } });
+    expect(remoteShare.status).toBe(200);
+
+    // 本机导入 → 与内置题库重名，自动追加「（导入）」
+    const imp1 = await j('POST', '/api/banks/import', share.data);
+    expect(imp1.status).toBe(201);
+    expect(imp1.data.bank.name).toBe(`${share.data.bank.name}（导入）`);
+    expect(imp1.data.bank.questions).toHaveLength(30);
+    expect(imp1.data.bank.id).not.toBe('builtin');
+
+    // 远程设备导入 → 重名继续递增为「（导入 2）」
+    const r2 = await lanRequest(srv.port, {
+      method: 'POST',
+      path: '/api/banks/import',
+      headers: { 'X-Device-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(share.data),
+    });
+    expect(r2.status).toBe(201);
+    const imp2 = JSON.parse(r2.text);
+    expect(imp2.bank.name).toBe(`${share.data.bank.name}（导入 2）`);
+
+    // 非法分享包 400；不存在的题库分享 404
+    expect((await j('POST', '/api/banks/import', { app: 'other' })).status).toBe(400);
+    expect((await j('POST', '/api/banks/import', { app: 'quizdeck-bank', version: 1, bank: { name: 'x', questions: [] } })).status).toBe(400);
+    expect((await j('GET', '/api/banks/nope/share')).status).toBe(404);
+
+    // 清理导入副本
+    await j('DELETE', `/api/banks/${imp1.data.bank.id}`);
+    await j('DELETE', `/api/banks/${imp2.bank.id}`);
+  });
+
   it('上传 PDF/DOCX/PPTX/CSV 解析 → 新建题库 → 追加题目', async () => {
     const buf = fs.readFileSync(path.join(FIX, 'sample.pdf'));
     const res = await fetch(`${base}/api/parse`, {

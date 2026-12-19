@@ -9,6 +9,7 @@ import type {
   PublicSettings,
   Question,
 } from '@shared/types';
+import type { BankSharePackage } from '@shared/share';
 
 export class ApiError extends Error {
   status: number;
@@ -154,6 +155,8 @@ export const api = {
   bank: (id: string) => request<Bank>('GET', `/api/banks/${encodeURIComponent(id)}`),
   createBank: (input: { name: string; questions: Question[]; source?: string }) =>
     request<Bank>('POST', '/api/banks', input),
+  shareBank: (id: string) => request<BankSharePackage>('GET', `/api/banks/${encodeURIComponent(id)}/share`),
+  importBankPackage: (pkg: unknown) => request<{ bank: Bank }>('POST', '/api/banks/import', pkg),
   updateBank: (id: string, patch: { name?: string; questions?: Question[]; source?: string }) =>
     request<Bank>('PUT', `/api/banks/${encodeURIComponent(id)}`, patch),
   deleteBank: (id: string) => request<{ ok: boolean }>('DELETE', `/api/banks/${encodeURIComponent(id)}`),

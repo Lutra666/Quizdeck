@@ -13,6 +13,7 @@ import { parseUploadedFile, parseTextContent } from './parseFile';
 import { readApkMeta } from './apkMeta';
 import { aiListModels, aiTestConnection } from './ai';
 import { APP_VERSION, DEFAULT_SERVER_PORT, LIVE_UPDATE_MIN_SHELL } from '../../shared/constants';
+import { buildBankSharePackage, parseBankSharePackage, uniqueBankName } from '../../shared/share';
 import type { NetworkInfo, NetworkUrl, PublicSettings } from '../../shared/types';
 
 export interface ServerOptions {
@@ -243,6 +244,29 @@ export async function startServer(opts: ServerOptions): Promise<StartedServer> {
     const { name, questions, source } = req.body || {};
     const bank = store.createBank({ name, questions, source });
     res.status(201).json(bank);
+  });
+
+  // 一键导入好友分享的题库包（单题库，不含做题记录；重名自动追加「（导入）」）
+  app.post('/api/banks/import', (req, res) => {
+    const parsed = parseBankSharePackage(req.body);
+    if (!parsed.ok) return res.status(400).json({ error: 'invalid_package', message: parsed.error });
+    const name = uniqueBankName(
+      parsed.name,
+      store.listBankMetas().map((b) => b.name)
+    );
+    const bank = store.createBank({ name, source: parsed.source, questions: parsed.questions });
+    if (!bank.questions.length) {
+      store.deleteBank(bank.id);
+      return res.status(400).json({ error: 'no_valid_questions', message: '分享文件中没有可导入的有效题目' });
+    }
+    res.status(201).json({ bank });
+  });
+
+  // 一键分享：导出单题库分享包（只含题库名称、出处与题目，不含任何做题记录/设备信息）
+  app.get('/api/banks/:id/share', (req, res) => {
+    const bank = store.getBank(req.params.id);
+    if (!bank) return res.status(404).json({ error: 'not_found', message: '题库不存在' });
+    res.json(buildBankSharePackage(bank));
   });
 
   app.get('/api/banks/:id', (req, res) => {
