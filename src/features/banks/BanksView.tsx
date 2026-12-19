@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   Pin,
+  Share2,
 } from 'lucide-react';
 import type { BankMeta, Question } from '@shared/types';
 import { useApp } from '@/store';
@@ -22,6 +23,8 @@ import { questionsToCSV } from '@shared/csv';
 import { Modal, EmptyState, Field, cx, Spinner } from '@/components/ui';
 import { ResetProgressModal } from './ResetProgressModal';
 import { QuestionEditor } from './QuestionEditor';
+import { ImportBankButton } from './ImportBankButton';
+import { safeShareFilename, shareBankToFile } from './shareBank';
 
 type BankSort = 'default' | 'updated' | 'count' | 'accuracy';
 const SORT_KEY = 'quizdeck_bank_sort_v1';
@@ -52,6 +55,7 @@ export function BanksView() {
   const [renameVal, setRenameVal] = useState('');
   const [resetTarget, setResetTarget] = useState<BankMeta | null>(null);
   const [busyId, setBusyId] = useState('');
+  const [sharingId, setSharingId] = useState('');
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<BankSort>(loadSort);
@@ -141,8 +145,7 @@ export function BanksView() {
     setRenameVal(b.name);
   };
 
-  const doRename = async () => {
-    if (!renameTarget) return;
+  const doRename = async () => {    if (!renameTarget) return;
     const name = renameVal.trim();
     if (!name) {
       toast('题库名称不能为空', 'error');
@@ -155,6 +158,22 @@ export function BanksView() {
       toast('已重命名', 'ok');
     } catch (e) {
       toast((e as Error).message, 'error');
+    }
+  };
+
+  const doShare = async (b: BankMeta) => {
+    setSharingId(b.id);
+    try {
+      const how = await shareBankToFile(b);
+      if (how === 'shared') {
+        toast('已调起系统分享：把题库文件发给好友即可', 'ok');
+      } else if (how === 'downloaded') {
+        toast(`已生成分享文件「${safeShareFilename(b.name)}」，发给好友后在「导入题库包」一键导入`, 'ok');
+      }
+    } catch (e) {
+      toast((e as Error).message || '分享失败', 'error');
+    } finally {
+      setSharingId('');
     }
   };
 
@@ -236,6 +255,7 @@ export function BanksView() {
               </button>
             </>
           )}
+          <ImportBankButton className="btn" />
           <button className="btn btn-primary" onClick={() => navigate('import')}>
             <FileUp className="w-4 h-4" /> 导入文档
           </button>
@@ -394,6 +414,14 @@ export function BanksView() {
                       <Layers className="w-3.5 h-3.5" /> 设为当前
                     </button>
                   )}
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => void doShare(b)}
+                    disabled={sharingId === b.id}
+                    title="生成单题库分享文件（不含做题记录），发给好友后可一键导入"
+                  >
+                    {sharingId === b.id ? <Spinner className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />} 分享
+                  </button>
                   <button
                     className="btn btn-sm"
                     onClick={() => setResetTarget(b)}

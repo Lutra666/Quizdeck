@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2, Download, RotateCcw } from 'lucide-react';
+import { ChevronLeft, Plus, Pencil, Trash2, FileUp, Layers, Search, CheckCircle2, Download, RotateCcw, Share2 } from 'lucide-react';
 import type { Bank, ParsedQuestion, Question, QuestionType } from '@shared/types';
 import { TYPE_LABEL } from '@shared/constants';
 import { questionsToAnkiCSV } from '@shared/csv';
@@ -11,6 +11,7 @@ import { formatRelative, downloadText } from '@/lib/format';
 import { EmptyState, Spinner, cx } from '@/components/ui';
 import { QuestionEditor } from './QuestionEditor';
 import { ResetProgressModal } from './ResetProgressModal';
+import { safeShareFilename, shareBankToFile } from './shareBank';
 import { correctDisplay } from '@/features/practice/QuestionCard';
 
 const TYPE_FILTERS: { value: 'all' | QuestionType; label: string }[] = [
@@ -32,6 +33,7 @@ export function BankDetail({ id }: { id: string }) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Question | ParsedQuestion | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const storeVersion = activeBankId === id && storeBank ? `${storeBank.updatedAt}:${storeBank.questions.length}` : '';
@@ -91,6 +93,23 @@ export function BankDetail({ id }: { id: string }) {
     setEditorOpen(false);
     setEditing(null);
     toast(exists ? '题目已更新' : '题目已添加', 'ok');
+  };
+
+  const doShare = async () => {
+    if (!detail) return;
+    setSharing(true);
+    try {
+      const how = await shareBankToFile(detail);
+      if (how === 'shared') {
+        toast('已调起系统分享：把题库文件发给好友即可', 'ok');
+      } else if (how === 'downloaded') {
+        toast(`已生成分享文件「${safeShareFilename(detail.name)}」，发给好友后在「导入题库包」一键导入`, 'ok');
+      }
+    } catch (e) {
+      toast((e as Error).message || '分享失败', 'error');
+    } finally {
+      setSharing(false);
+    }
   };
 
   const exportAnki = async () => {
@@ -204,6 +223,14 @@ export function BankDetail({ id }: { id: string }) {
           )}
           <button className="btn btn-sm" onClick={() => navigate('import', detail.id)}>
             <FileUp className="w-3.5 h-3.5" /> 导入追加
+          </button>
+          <button
+            className="btn btn-sm"
+            onClick={() => void doShare()}
+            disabled={sharing}
+            title="生成单题库分享文件（不含做题记录），发给好友后可一键导入"
+          >
+            <Share2 className="w-3.5 h-3.5" /> 分享题库
           </button>
           <button className="btn btn-sm" onClick={() => setResetOpen(true)} title="重置当前错题或清空全部做题进度">
             <RotateCcw className="w-3.5 h-3.5" /> 重置进度

@@ -21,6 +21,7 @@ import { api } from '@/api';
 import { RichText } from '@/lib/rich';
 import { cx, Spinner, EmptyState, Field } from '@/components/ui';
 import { QuestionEditor } from './QuestionEditor';
+import { ImportBankButton } from './ImportBankButton';
 import { correctDisplay } from '@/features/practice/QuestionCard';
 
 type Step = 'pick' | 'parsing' | 'preview';
@@ -303,11 +304,16 @@ export function ImportView({ presetBankId }: { presetBankId?: string | null }) {
             <ChevronLeft className="w-4 h-4" /> 返回
           </button>
         </div>
-        <div>
-          <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">导入文档 · 自动识别题库</h1>
-          <p className="text-sm text-muted mt-0.5">
-            上传 PDF / Word(.docx) / PPT(.pptx) / TXT / MD / CSV，电脑端自动切题、判断题型、提取答案与解析，校对后一键入库。
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1 className="font-display text-[1.45rem] font-extrabold tracking-tight">导入文档 · 自动识别题库</h1>
+            <p className="text-sm text-muted mt-0.5">
+              上传 PDF / Word(.docx) / PPT(.pptx) / TXT / MD / CSV，电脑端自动切题、判断题型、提取答案与解析，校对后一键入库。
+              <br className="hidden sm:block" />
+              收到好友分享的 <code className="font-mono text-[0.78rem]">.quizbank.json</code> 题库包？点右侧「一键导入题库包」直接导入。
+            </p>
+          </div>
+          <ImportBankButton className="btn btn-sm" label="一键导入题库包" />
         </div>
 
         <div className="card p-4 sm:p-5 space-y-4">
