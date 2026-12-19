@@ -16,8 +16,8 @@ import {
   Trophy,
   Play,
 } from 'lucide-react';
-import type { PracticeMode, Question, QuestionRecord } from '@shared/types';
-import { MODE_LABEL, REVIEW_SIZE } from '@shared/constants';
+import type { PracticeMode, Question, QuestionRecord, QuestionType } from '@shared/types';
+import { MODE_LABEL, REVIEW_SIZE, TYPE_LABEL } from '@shared/constants';
 import { gradeAnswer } from '@shared/grade';
 import {
   applyAnswer,
@@ -56,6 +56,14 @@ const MODE_ICONS: Record<PracticeMode, React.ReactNode> = {
 };
 
 const MODE_ORDER: PracticeMode[] = ['practice', 'random', 'wrong', 'fav', 'review', 'exam'];
+
+const TYPE_FILTERS: { value: 'all' | QuestionType; label: string }[] = [
+  { value: 'all', label: '全部题型' },
+  { value: 'single', label: '单选' },
+  { value: 'multi', label: '多选' },
+  { value: 'judge', label: '判断' },
+  { value: 'fill', label: '填空/简答' },
+];
 
 interface ReviewSession {
   questions: Question[];
@@ -150,6 +158,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
 
   const [mode, setMode] = useState<PracticeMode>(initialRef.current.mode);
   const [tag, setTag] = useState<string>(initialRef.current.tag);
+  const [qType, setQType] = useState<'all' | QuestionType>('all');
   const [index, setIndex] = useState(0);
   const [snapshot, setSnapshot] = useState<Question[]>([]);
   const [enterNonce, setEnterNonce] = useState(0);
@@ -200,6 +209,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     const pr = progressRef.current;
     let list = bank.questions;
     if (tag !== 'ALL') list = list.filter((q) => q.tag === tag);
+    if (qType !== 'all') list = list.filter((q) => q.type === qType);
     if (mode === 'wrong') {
       const recs = pr?.records ?? {};
       list = list.filter((q) => (wrongScope === 'current' ? isCurrentWrong(recs[q.id]) : isHistoryWrong(recs[q.id])));
@@ -228,7 +238,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     pendingIndexRef.current = null;
     setIndex(pi !== null ? Math.min(Math.max(0, pi), Math.max(0, list.length - 1)) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bankVersion, mode, tag, enterNonce, wrongScope, wrongSort, wrongTick]);
+  }, [bankVersion, mode, tag, qType, enterNonce, wrongScope, wrongSort, wrongTick]);
 
   const isLiveMode = mode !== 'review' && mode !== 'exam';
 
@@ -301,9 +311,10 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       const b = bankRef.current;
       if (!b) return false;
       clearAutoNext();
-      const pick = pickReviewSession(b.questions, progressRef.current?.records ?? {}, t, REVIEW_SIZE);
+      const pool = qType === 'all' ? b.questions : b.questions.filter((x) => x.type === qType);
+      const pick = pickReviewSession(pool, progressRef.current?.records ?? {}, t, REVIEW_SIZE);
       if (!pick.questions.length) {
-        toast('当前分类下没有到期复习题，也没有新题', 'info');
+        toast('当前分类/题型下没有到期复习题，也没有新题', 'info');
         return false;
       }
       setReviewSession({ questions: pick.questions, answers: {}, records: {}, initialDue: pick.dueCount, initialNew: pick.newCount });
@@ -316,7 +327,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       }
       return true;
     },
-    [toast, clearAutoNext]
+    [toast, clearAutoNext, qType]
   );
 
   // 从统计页等入口带参数进入（例如 mode=review&tag=分类）：挂载后自动开始智能复习
@@ -349,6 +360,13 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const changeTag = (t: string) => {
     clearAutoNext();
     setTag(t);
+    setEnterNonce((n) => n + 1);
+    setRedoIds({});
+  };
+
+  const changeType = (t: 'all' | QuestionType) => {
+    clearAutoNext();
+    setQType(t);
     setEnterNonce((n) => n + 1);
     setRedoIds({});
   };
@@ -492,7 +510,9 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     const b = bankRef.current;
     if (!b) return;
     clearAutoNext();
-    const poolSrc = tag === 'ALL' ? b.questions : b.questions.filter((x) => x.tag === tag);
+    const poolSrc = b.questions.filter(
+      (x) => (tag === 'ALL' || x.tag === tag) && (qType === 'all' || x.type === qType)
+    );
     const pool = shuffle(poolSrc);
     const qs = pool.slice(0, Math.max(1, Math.min(count, pool.length)));
     const duration = Math.max(120, qs.length * 45);
@@ -852,12 +872,23 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     setBatchOpen(false);
   };
 
-  let emptyCfg = { title: '当前分类下没有题目', desc: '换一个分类，或去题库导入更多题目。', action: null as React.ReactNode };
+  const hasFilter = tag !== 'ALL' || qType !== 'all';
+  let emptyCfg = {
+    title: hasFilter ? '当前分类/题型下没有题目' : '题库中没有题目',
+    desc: hasFilter ? '换一个分类或题型，或去题库导入更多题目。' : '去题库导入文档或手动添加题目。',
+    action: null as React.ReactNode,
+  };
   if (mode === 'wrong') {
     if (wrongScope === 'past') {
       emptyCfg = {
         title: '还没有已纠正的历史错题',
         desc: '答对纠正或手动移出错题本的题会归入这里，方便回看。',
+        action: null,
+      };
+    } else if (hasFilter && wrongCount > 0) {
+      emptyCfg = {
+        title: '当前分类/题型下没有错题',
+        desc: '换一个分类或题型查看其他错题。',
         action: null,
       };
     } else {
@@ -872,15 +903,23 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       };
     }
   } else if (mode === 'fav') {
-    emptyCfg = {
-      title: '还没有收藏题目',
-      desc: '点击题目右上角「收藏」，收藏的题会出现在这里。',
-      action: (
-        <button className="btn btn-primary btn-sm" onClick={() => enterMode('practice')}>
-          去刷题
-        </button>
-      ),
-    };
+    if (hasFilter && favCount > 0) {
+      emptyCfg = {
+        title: '当前分类/题型下没有收藏题',
+        desc: '换一个分类或题型查看其他收藏。',
+        action: null,
+      };
+    } else {
+      emptyCfg = {
+        title: '还没有收藏题目',
+        desc: '点击题目右上角「收藏」，收藏的题会出现在这里。',
+        action: (
+          <button className="btn btn-primary btn-sm" onClick={() => enterMode('practice')}>
+            去刷题
+          </button>
+        ),
+      };
+    }
   } else if (mode === 'exam') {
     emptyCfg = {
       title: '准备开始模拟考试',
@@ -935,11 +974,12 @@ export function PracticeView({ preset }: { preset?: string | null }) {
         })}
       </div>
 
-      {/* 筛选行 */}
+      {/* 筛选行：分类 + 题型 */}
       <div className="flex flex-wrap items-center gap-2 justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             name="tag-filter"
+            aria-label="按分类筛选"
             value={tag}
             disabled={mode === 'review' || mode === 'exam'}
             onChange={(e) => changeTag(e.target.value)}
@@ -950,6 +990,21 @@ export function PracticeView({ preset }: { preset?: string | null }) {
             {tags.map((t) => (
               <option key={t} value={t}>
                 分类：{t}
+              </option>
+            ))}
+          </select>
+          <select
+            name="type-filter"
+            aria-label="按题型筛选"
+            value={qType}
+            disabled={mode === 'review' || mode === 'exam'}
+            onChange={(e) => changeType(e.target.value as 'all' | QuestionType)}
+            className="input !w-auto !py-1.5 text-sm disabled:opacity-60"
+            title={mode === 'review' || mode === 'exam' ? '智能复习/考试进行中不可切换题型' : '按题型筛选'}
+          >
+            {TYPE_FILTERS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
               </option>
             ))}
           </select>
@@ -1326,8 +1381,17 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       <ExamStartModal
         open={examStartOpen}
         onClose={() => setExamStartOpen(false)}
-        poolCount={tag === 'ALL' ? bank?.questions.length ?? 0 : bank?.questions.filter((x) => x.tag === tag).length ?? 0}
-        tagLabel={tag === 'ALL' ? '全部分类' : `分类：${tag}`}
+        poolCount={
+          bank?.questions.filter(
+            (x) => (tag === 'ALL' || x.tag === tag) && (qType === 'all' || x.type === qType)
+          ).length ?? 0
+        }
+        tagLabel={[
+          tag === 'ALL' ? '全部分类' : `分类：${tag}`,
+          qType === 'all' ? '' : `题型：${TYPE_FILTERS.find((t) => t.value === qType)?.label || TYPE_LABEL[qType]}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         onStart={startExam}
       />
     </div>
@@ -1478,7 +1542,7 @@ function ExamStartModal({
       }
     >
       {poolCount === 0 ? (
-        <div className="text-sm text-muted py-4 text-center">当前分类下没有题目，无法开始考试。</div>
+        <div className="text-sm text-muted py-4 text-center">当前分类/题型下没有题目，无法开始考试。</div>
       ) : (
         <div className="space-y-4">
           <div>
