@@ -83,7 +83,9 @@ function handleUnauthorized(path: string) {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+const DEFAULT_TIMEOUT_MS = 15000;
+
+async function request<T>(method: string, path: string, body?: unknown, timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<T> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers['X-Device-Token'] = token;
@@ -92,11 +94,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetch(apiUrl(path), { method, headers, body: payload });
-  } catch {
+    res = await fetch(apiUrl(path), { method, headers, body: payload, signal: controller.signal });
+  } catch (e) {
+    if ((e as { name?: string })?.name === 'AbortError') {
+      throw new ApiError(0, '请求超时：电脑端可能未开机、休眠或不在同一局域网');
+    }
     throw new ApiError(0, '网络连接失败，请检查与电脑端的连接');
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
     let data: Record<string, unknown> | null = null;
@@ -123,11 +132,18 @@ async function uploadParse(file: File, engine: 'local' | 'ai'): Promise<ParseRes
   };
   const token = getToken();
   if (token) headers['X-Device-Token'] = token;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 300000);
   let res: Response;
   try {
-    res = await fetch(apiUrl('/api/parse'), { method: 'POST', headers, body: file });
-  } catch {
+    res = await fetch(apiUrl('/api/parse'), { method: 'POST', headers, body: file, signal: controller.signal });
+  } catch (e) {
+    if ((e as { name?: string })?.name === 'AbortError') {
+      throw new ApiError(0, '解析超时：文档过大或 AI 响应较慢，请重试或改用本地解析');
+    }
     throw new ApiError(0, '网络连接失败，无法上传文件');
+  } finally {
+    clearTimeout(timer);
   }
   let data: Record<string, unknown> | null = null;
   try {
@@ -185,15 +201,15 @@ export const api = {
 
   parseFile: uploadParse,
   parseText: (text: string, engine: 'local' | 'ai', fileName?: string) =>
-    request<ParseResult>('POST', '/api/parse-text', { text, engine, fileName }),
+    request<ParseResult>('POST', '/api/parse-text', { text, engine, fileName }, engine === 'ai' ? 240000 : 30000),
 
   settings: () => request<PublicSettings>('GET', '/api/settings'),
   today: () => request<{ date: string; answered: number; correct: number; goal: number; streak: number }>('GET', '/api/today'),
   updateSettings: (patch: unknown) => request<PublicSettings>('PUT', '/api/settings', patch),
   testAi: (cfg: { baseUrl?: string; apiKey?: string; model?: string }) =>
-    request<{ ok: boolean; message: string }>('POST', '/api/ai/test', cfg),
+    request<{ ok: boolean; message: string }>('POST', '/api/ai/test', cfg, 60000),
   aiModels: (cfg: { baseUrl?: string; apiKey?: string }) =>
-    request<{ ok: boolean; models: string[]; message: string }>('POST', '/api/ai/models', cfg),
+    request<{ ok: boolean; models: string[]; message: string }>('POST', '/api/ai/models', cfg, 60000),
 
   restoreBuiltin: () => request<{ ok: boolean; id: string; questionCount: number }>('POST', '/api/restore-builtin'),
   importBackup: (data: unknown) => request<{ ok: boolean }>('POST', '/api/import/backup', data),
