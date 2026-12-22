@@ -40,7 +40,7 @@ import { useWakeLock } from '@/lib/wakeLock';
 import { hapticCorrect, hapticWrong } from '@/lib/haptics';
 import { cx, Modal, ProgressRing, EmptyState } from '@/components/ui';
 import { QuestionCard, answerDisplay, correctDisplay } from './QuestionCard';
-import type { AnsweredState } from './QuestionCard';
+import type { AnsweredState, QuestionDraft } from './QuestionCard';
 import { QuestionMetaBar, QuestionFeedback } from './QuestionChrome';
 import { AnswerSheet } from './AnswerSheet';
 import type { SheetStatus } from './AnswerSheet';
@@ -123,7 +123,7 @@ function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function PracticeView({ preset }: { preset?: string | null }) {
-  const { bank, progress, submitAnswers, toggleFav, setWrongMark, toast, confirm, autoNext } = useApp();
+  const { bank, progress, submitAnswers, toggleFav, setWrongMark, toast, confirm, autoNext, setSessionBusyLabel } = useApp();
 
   const initialRef = useRef<{ mode: PracticeMode; tag: string; index: number | null; wantsReview: boolean } | null>(null);
   if (initialRef.current === null) {
@@ -173,6 +173,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const [liveItems, setLiveItems] = useState<LiveItem[]>([]);
   const [slotAnswers, setSlotAnswers] = useState<Record<string, AnsweredState>>({});
   const [drillMeta, setDrillMeta] = useState<Record<string, DrillMeta>>({});
+  const [drafts, setDrafts] = useState<Record<string, QuestionDraft>>({});
 
   const [reviewSession, setReviewSession] = useState<ReviewSession | null>(null);
   const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData | null>(null);
@@ -185,6 +186,8 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const slotAnswersRef = useRef<Record<string, AnsweredState>>({});
   const drillMetaRef = useRef<Record<string, DrillMeta>>({});
   const drillSeqRef = useRef(0);
+  const draftsRef = useRef<Record<string, QuestionDraft>>({});
+  const guardBusyRef = useRef(false);
 
   const [exam, setExam] = useState<ExamState | null>(null);
   const [examResult, setExamResult] = useState<ExamResultData | null>(null);
@@ -234,6 +237,8 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     setLiveItems(normals);
     setSlotAnswers({});
     setDrillMeta({});
+    draftsRef.current = {};
+    setDrafts({});
     const pi = pendingIndexRef.current;
     pendingIndexRef.current = null;
     setIndex(pi !== null ? Math.min(Math.max(0, pi), Math.max(0, list.length - 1)) : 0);
@@ -277,6 +282,48 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     }
   }
 
+  /* ---------- 未提交草稿（按展示位保存，切题/返回不丢失） ---------- */
+
+  const curDraftKey = currentItem?.key || q?.id || '';
+  const curDraft: QuestionDraft = (curDraftKey && drafts[curDraftKey]) || {};
+  const updateDraft = (patch: Partial<QuestionDraft>) => {
+    if (!curDraftKey) return;
+    const next = { ...draftsRef.current, [curDraftKey]: { ...draftsRef.current[curDraftKey], ...patch } };
+    draftsRef.current = next;
+    setDrafts(next);
+  };
+  const hasUnsubmittedDraft = !!(
+    q &&
+    mode !== 'exam' &&
+    !answeredState &&
+    (q.type === 'fill'
+      ? (curDraft.fill ?? '').trim() !== ''
+      : q.type === 'multi'
+        ? (curDraft.multi?.length ?? 0) > 0
+        : curDraft.single !== null && curDraft.single !== undefined)
+  );
+
+  const runWithDraftGuard = (action: () => void) => {
+    if (!hasUnsubmittedDraft) {
+      action();
+      return;
+    }
+    if (guardBusyRef.current) return;
+    guardBusyRef.current = true;
+    void confirm({
+      title: '本题答案还没提交？',
+      message: '当前已选择/填写答案但还没点「提交答案」。继续切题后草稿仍会保留，可稍后返回提交；也可以现在留下提交判分。',
+      confirmText: '继续切题',
+      cancelText: '去提交答案',
+    })
+      .then((ok) => {
+        if (ok) action();
+      })
+      .finally(() => {
+        guardBusyRef.current = false;
+      });
+  };
+
   /* ---------- 持久化上次位置 ---------- */
 
   useEffect(() => {
@@ -319,6 +366,8 @@ export function PracticeView({ preset }: { preset?: string | null }) {
       }
       setReviewSession({ questions: pick.questions, answers: {}, records: {}, initialDue: pick.dueCount, initialNew: pick.newCount });
       setReviewSummary(null);
+      draftsRef.current = {};
+      setDrafts({});
       setMode('review');
       setIndex(0);
       setSheetOpen(false);
@@ -477,6 +526,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
 
   const handleRedo = (question: Question) => {
     clearAutoNext();
+    updateDraft({ single: null, multi: [], fill: '' });
     if (mode === 'review') {
       setReviewSession((prev) => {
         if (!prev) return prev;
@@ -518,6 +568,8 @@ export function PracticeView({ preset }: { preset?: string | null }) {
     const duration = Math.max(120, qs.length * 45);
     const now = Date.now();
     setExam({ questions: qs, answers: {}, startedAt: now, duration, endAt: now + duration * 1000 });
+    draftsRef.current = {};
+    setDrafts({});
     setExamResult(null);
     setExamStartOpen(false);
     setMode('exam');
@@ -628,25 +680,27 @@ export function PracticeView({ preset }: { preset?: string | null }) {
 
   /* ---------- 导航 ---------- */
 
-  const goPrev = () => {
-    clearAutoNext();
-    setIndex((i) => Math.max(0, i - 1));
-  };
-  const goNext = () => {
-    clearAutoNext();
-    if (mode === 'review') {
-      if (index >= queueItems.length - 1) finishReview();
-      else setIndex((i) => i + 1);
-      return;
-    }
-    if (mode === 'exam') {
+  const goPrev = () =>
+    runWithDraftGuard(() => {
+      clearAutoNext();
+      setIndex((i) => Math.max(0, i - 1));
+    });
+  const goNext = () =>
+    runWithDraftGuard(() => {
+      clearAutoNext();
+      if (mode === 'review') {
+        if (index >= queueItems.length - 1) finishReview();
+        else setIndex((i) => i + 1);
+        return;
+      }
+      if (mode === 'exam') {
+        if (index < queueItems.length - 1) setIndex((i) => i + 1);
+        else toast('已经是最后一题，点击「交卷」结束考试', 'info');
+        return;
+      }
       if (index < queueItems.length - 1) setIndex((i) => i + 1);
-      else toast('已经是最后一题，点击「交卷」结束考试', 'info');
-      return;
-    }
-    if (index < queueItems.length - 1) setIndex((i) => i + 1);
-    else toast('已经是最后一题', 'info');
-  };
+      else toast('已经是最后一题', 'info');
+    });
   goNextRef.current = goNext;
 
   /* ---------- 移动端左右滑动切题（跟手位移 + 边缘箭头提示） ---------- */
@@ -829,17 +883,31 @@ export function PracticeView({ preset }: { preset?: string | null }) {
   const curDrillMeta = q ? drillMeta[q.id] : undefined;
   const drillInfo = isLiveMode && q ? { isDrill: isDrillSlot, streak: curDrillMeta?.streak ?? 0, target: DRILL_TARGET_STREAK } : undefined;
 
-  const jumpToBase = (i: number) => {
-    clearAutoNext();
-    if (mode === 'review' || mode === 'exam') {
-      setIndex(i);
-      return;
-    }
-    const target = order[i];
-    if (!target) return;
-    const pos = queueItems.findIndex((it) => it.kind === 'normal' && it.q.id === target.id);
-    if (pos >= 0) setIndex(pos);
-  };
+  // 标记当前是否有进行中的会话，供顶部「切换题库」在离开前二次确认
+  const sessionLabel = inExamRunning
+    ? '模拟考试（进行中）'
+    : mode === 'review' && !!reviewSession && !reviewSummary
+      ? '智能复习会话'
+      : isLiveMode && activeDrills.length > 0
+        ? '错题速记任务'
+        : null;
+  useEffect(() => {
+    setSessionBusyLabel(sessionLabel);
+    return () => setSessionBusyLabel(null);
+  }, [sessionLabel, setSessionBusyLabel]);
+
+  const jumpToBase = (i: number) =>
+    runWithDraftGuard(() => {
+      clearAutoNext();
+      if (mode === 'review' || mode === 'exam') {
+        setIndex(i);
+        return;
+      }
+      const target = order[i];
+      if (!target) return;
+      const pos = queueItems.findIndex((it) => it.kind === 'normal' && it.q.id === target.id);
+      if (pos >= 0) setIndex(pos);
+    });
 
   // 刷题 / 考试期间保持屏幕常亮，避免做一半锁屏
   useWakeLock(!!q && !showExamResult && !showReviewSummary);
@@ -941,7 +1009,7 @@ export function PracticeView({ preset }: { preset?: string | null }) {
           return (
             <button
               key={m}
-              onClick={() => enterMode(m)}
+              onClick={() => runWithDraftGuard(() => enterMode(m))}
               className={cx(
                 'shrink-0 snap-start inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2.5 -mb-px border-b-[3px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-95',
                 active
@@ -1237,6 +1305,8 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                     answered={!!answeredState}
                     chosen={answeredState?.chosen}
                     correct={answeredState?.correct ?? false}
+                    draft={curDraft}
+                    onDraftChange={updateDraft}
                     isExam={mode === 'exam'}
                     examAnswer={exam?.answers[q.id]}
                     onExamChange={(ans) => handleExamChange(q, ans)}
@@ -1280,26 +1350,39 @@ export function PracticeView({ preset }: { preset?: string | null }) {
               )}
               <div className="practice-nav-sticky">
                 <div className="card px-2 py-2 sm:px-3 bg-surface/95 backdrop-blur-xl !border-line shadow-[0_12px_30px_-18px_rgba(0,0,0,0.4)] flex items-center gap-2 sm:gap-3">
-                  <button className="btn flex-1 sm:flex-none sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
+                  <button className="btn flex-none min-w-[86px] sm:min-w-[96px] min-h-[46px]" onClick={goPrev} disabled={index <= 0}>
                     <ChevronLeft className="w-4 h-4" /> 上一题
                   </button>
-                  <span className="text-xs text-muted tabular-nums hidden sm:block sm:flex-1 text-center">
-                    {isDrillSlot
-                      ? `错题速记 · 连对 ${Math.min(drillInfo?.streak ?? 0, 3)}/3`
-                      : `${(mode === 'review' || mode === 'exam' ? index : baseIndex) + 1} / ${order.length}`}
+                  <span
+                    className={cx(
+                      'flex-1 min-w-0 text-center text-xs font-semibold tabular-nums truncate',
+                      mode !== 'exam' && answeredState
+                        ? answeredState.correct
+                          ? 'text-okink'
+                          : 'text-bad'
+                        : hasUnsubmittedDraft
+                          ? 'text-warnink'
+                          : 'text-muted font-normal'
+                    )}
+                  >
+                    {mode !== 'exam' && answeredState
+                      ? `${answeredState.correct ? '✓ 答对' : '✗ 答错'}${isDrillSlot ? ` ${Math.min(drillInfo?.streak ?? 0, 3)}/3` : ''}`
+                      : hasUnsubmittedDraft
+                        ? '已选未提交'
+                        : `${(mode === 'review' || mode === 'exam' ? index : baseIndex) + 1} / ${order.length}`}
                   </span>
                   {mode === 'exam' ? (
                     index < queueItems.length - 1 ? (
-                      <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
+                      <button className="btn btn-primary flex-none min-w-[86px] sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
                         下一题 <ChevronRight className="w-4 h-4" />
                       </button>
                     ) : (
-                      <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
+                      <button className="btn btn-primary flex-none min-w-[86px] sm:min-w-[104px] min-h-[46px]" onClick={() => void submitExam(false)}>
                         <Send className="w-4 h-4" /> 交卷
                       </button>
                     )
                   ) : mode === 'review' ? (
-                    <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
+                    <button className="btn btn-primary flex-none min-w-[86px] sm:min-w-[104px] min-h-[46px]" onClick={goNext}>
                       {index < queueItems.length - 1 ? (
                         <>
                           下一题 <ChevronRight className="w-4 h-4" />
@@ -1311,7 +1394,11 @@ export function PracticeView({ preset }: { preset?: string | null }) {
                       )}
                     </button>
                   ) : (
-                    <button className="btn btn-primary flex-1 sm:flex-none sm:min-w-[104px] min-h-[46px]" onClick={goNext} disabled={index >= queueItems.length - 1}>
+                    <button
+                      className="btn btn-primary flex-none min-w-[86px] sm:min-w-[104px] min-h-[46px]"
+                      onClick={goNext}
+                      disabled={index >= queueItems.length - 1}
+                    >
                       下一题 <ChevronRight className="w-4 h-4" />
                     </button>
                   )}

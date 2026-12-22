@@ -179,7 +179,24 @@ function MainLayout() {
       aria-label="切换当前题库"
       className="input !py-1.5 !px-2 text-xs"
       value={activeBankId}
-      onChange={(e) => setActiveBank(e.target.value)}
+      onChange={(e) => {
+        const nextId = e.target.value;
+        if (!nextId || nextId === activeBankId) return;
+        if (!app.sessionBusyLabel) {
+          setActiveBank(nextId);
+          return;
+        }
+        void app
+          .confirm({
+            title: '切换题库并离开当前任务？',
+            message: `当前正在进行「${app.sessionBusyLabel}」，切换题库会结束当前未完成的会话（已提交的答题记录会保留）。`,
+            confirmText: '切换题库',
+            cancelText: '继续当前任务',
+          })
+          .then((ok) => {
+            if (ok) setActiveBank(nextId);
+          });
+      }}
       disabled={!banks.length}
       title="切换当前题库"
     >

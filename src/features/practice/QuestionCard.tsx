@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Check, X, Lightbulb, Send } from 'lucide-react';
 import type { Question } from '@shared/types';
 import { LETTERS, TYPE_LABEL } from '@shared/constants';
@@ -34,11 +34,19 @@ export function correctDisplay(q: Question): string {
   return `${LETTERS[i] ?? '?'}. ${q.options[i] ?? ''}`;
 }
 
+export interface QuestionDraft {
+  single?: number | null;
+  multi?: number[];
+  fill?: string;
+}
+
 export interface QuestionCardProps {
   q: Question;
   answered: boolean;
   chosen: unknown;
   correct: boolean;
+  draft: QuestionDraft;
+  onDraftChange: (patch: Partial<QuestionDraft>) => void;
   isExam: boolean;
   examAnswer: unknown;
   onExamChange: (ans: unknown) => void;
@@ -55,15 +63,17 @@ export function QuestionCard({
   answered,
   chosen,
   correct,
+  draft,
+  onDraftChange,
   isExam,
   examAnswer,
   onExamChange,
   onExamToggle,
   onSubmit,
 }: QuestionCardProps) {
-  const [multiSel, setMultiSel] = useState<number[]>([]);
-  const [singleSel, setSingleSel] = useState<number | null>(null);
-  const [fillText, setFillText] = useState('');
+  const multiSel = draft.multi ?? [];
+  const singleSel = draft.single ?? null;
+  const fillText = draft.fill ?? '';
 
   const examMulti: number[] = isExam && Array.isArray(examAnswer) ? (examAnswer as number[]) : [];
   const examFill: string = isExam && typeof examAnswer === 'string' ? examAnswer : '';
@@ -106,10 +116,11 @@ export function QuestionCard({
     }
     if (answered) return;
     if (q.type === 'multi') {
-      setMultiSel((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i].sort((a, b) => a - b)));
+      const next = multiSel.includes(i) ? multiSel.filter((x) => x !== i) : [...multiSel, i].sort((a, b) => a - b);
+      onDraftChange({ multi: next });
     } else {
       // 单选 / 判断：点击只选中，需再点「提交答案」确认（避免误触直接判题）
-      setSingleSel(i);
+      onDraftChange({ single: i });
     }
   };
 
@@ -143,9 +154,10 @@ export function QuestionCard({
         if (idx >= q.options.length) return;
         e.preventDefault();
         if (q.type === 'multi') {
-          setMultiSel((cur) => (cur.includes(idx) ? cur.filter((x) => x !== idx) : [...cur, idx].sort((a, b) => a - b)));
+          const next = multiSel.includes(idx) ? multiSel.filter((x) => x !== idx) : [...multiSel, idx].sort((a, b) => a - b);
+          onDraftChange({ multi: next });
         } else {
-          setSingleSel(idx);
+          onDraftChange({ single: idx });
         }
         return;
       }
@@ -185,7 +197,7 @@ export function QuestionCard({
               disabled={!isExam && answered}
               onChange={(e) => {
                 if (isExam) onExamChange(e.target.value);
-                else setFillText(e.target.value);
+                else onDraftChange({ fill: e.target.value });
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !isExam && !answered) {
