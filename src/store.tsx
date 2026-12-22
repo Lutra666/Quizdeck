@@ -74,6 +74,9 @@ interface AppContextValue {
   setFontScale: (n: 0 | 1 | 2) => void;
   autoNext: boolean;
   setAutoNext: (v: boolean) => void;
+  /** 当前进行中的刷题会话（模拟考试/智能复习/错题速记）说明，用于切题库前确认 */
+  sessionBusyLabel: string | null;
+  setSessionBusyLabel: (v: string | null) => void;
 
   toasts: ToastItem[];
   toast: (text: string, kind?: ToastKind) => void;
@@ -132,6 +135,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(initialUi.mode);
   const [fontScale, setFontScaleState] = useState<0 | 1 | 2>(initialUi.fontScale);
   const [autoNext, setAutoNextState] = useState<boolean>(initialUi.autoNext);
+  const [sessionBusyLabel, setSessionBusyLabel] = useState<string | null>(null);
   const [systemDark, setSystemDark] = useState<boolean>(
     () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
   );
@@ -182,8 +186,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   /* ---------- data loading ---------- */
 
+  const loadBankSeqRef = useRef(0);
   const loadBank = useCallback(async (id: string) => {
     if (!id) return;
+    const seq = ++loadBankSeqRef.current;
     setActiveBankId(id);
     try {
       localStorage.setItem(ACTIVE_BANK_KEY, id);
@@ -193,16 +199,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLoadingBank(true);
     try {
       const [b, p] = await Promise.all([api.bank(id), api.progress(id)]);
+      if (seq !== loadBankSeqRef.current || activeBankIdRef.current !== id) return;
       setBank(b);
       setProgress(p);
     } catch (e) {
+      if (seq !== loadBankSeqRef.current) return;
       if (e instanceof ApiError && e.status === 404) {
         try {
           const r = await api.banks();
+          if (seq !== loadBankSeqRef.current) return;
           setBanks(r.banks);
           const pick = r.banks.find((x) => x.id === 'builtin')?.id || r.banks[0]?.id || '';
           if (pick && pick !== id) {
             const [b2, p2] = await Promise.all([api.bank(pick), api.progress(pick)]);
+            if (seq !== loadBankSeqRef.current) return;
             setActiveBankId(pick);
             setBank(b2);
             setProgress(p2);
@@ -217,7 +227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } finally {
-      setLoadingBank(false);
+      if (seq === loadBankSeqRef.current) setLoadingBank(false);
     }
   }, []);
 
@@ -226,6 +236,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!id) return;
     try {
       const [b, p] = await Promise.all([api.bank(id), api.progress(id)]);
+      if (activeBankIdRef.current !== id) return;
       setBank(b);
       setProgress(p);
     } catch (e) {
@@ -825,6 +836,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setFontScale,
     autoNext,
     setAutoNext,
+    sessionBusyLabel,
+    setSessionBusyLabel,
     toasts,
     toast,
     dismissToast,
