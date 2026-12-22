@@ -1,18 +1,52 @@
-# QuizDeck · 刷题舱
+<div align="center">
+  <img src="build/icon.png" width="88" alt="QuizDeck 图标" />
+  <h1>QuizDeck · 刷题舱</h1>
+  <p><strong>离线本地存储 · 电脑端为主机 · 手机与平板扫码即刷</strong></p>
+  <p>把 PDF / Word / PPT / CSV 一键变成题库，配合自适应复习与错题速记，专注短期备考与刷题效率。</p>
+  <p>
+    <a href="https://github.com/Lutra666/Quizdeck/releases/latest"><img src="https://img.shields.io/github/v/release/Lutra666/Quizdeck?label=Release&logo=github&color=4e77e0" alt="Release" /></a>
+    <img src="https://img.shields.io/badge/平台-Windows%20%C2%B7%20Android%20%C2%B7%20PWA-2b8a6e" alt="平台" />
+    <img src="https://img.shields.io/badge/测试-183%20项通过-16a34a" alt="测试" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-333333" alt="License" /></a>
+  </p>
+  <p>
+    <a href="https://github.com/Lutra666/Quizdeck/releases/latest"><strong>下载最新版</strong></a>
+    · <a href="docs/%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B.md"><strong>详细使用教程</strong></a>
+    · <a href="docs/%E4%BD%BF%E7%94%A8%E8%AF%B4%E6%98%8E.txt">纯文本说明</a>
+    · <a href="#功能特性">功能特性</a>
+    · <a href="#更新日志">更新日志</a>
+    · <a href="#开发与测试">开发与测试</a>
+  </p>
+</div>
 
-电脑端（Electron）作为主机负责题库存储、文档解析与局域网服务；手机浏览器扫码配对一次即用，之后打开主屏幕图标或在「移动端连接中心」点「一键连接」即可连回在线的电脑端，无需再扫码，也无需安装 App。离线可用，所有数据保存在本机。
+---
 
-> 新用户请先阅读 **[详细使用教程](docs/使用教程.md)**：下载、安装电脑端与移动端（浏览器 PWA / Android APK）、双端连接与排查、各功能使用说明与常见问题。
+## 为什么选 QuizDeck
 
-v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原生壳（Capacitor 9 WebView）里；v1.8.0 起 App 内支持「扫码连接电脑」（扫电脑端二维码即配对），也可手动填写「电脑地址 + 6 位配对码」或粘贴直达链接，之后打开 App 点「一键连接」即直连电脑主机；v1.9.0 起支持 **App 应用内自更新**（从电脑端下载新版 APK 并调起系统安装，无需手动传包）；v1.10.0 起扫码支持 **从相册选择二维码图片** 识别。
+| 开箱建库 | 科学复习 | 多端同步 | 分享与更新 |
+|---|---|---|---|
+| **PDF / Word / PPT / TXT / CSV** 自动切题、判题型、提答案与解析；可选 **AI 解析**（8 家预设），识别结果逐题可校对 | **按题数自适应间隔 + 易度** 调度；答错立即进入 **错题速记**，穿插练习直到连续答对 3 次 | 电脑端离线主机存数据；手机扫码或 **一键连接**，浏览器 PWA / Android App 实时同步、断线补传 | **一键分享题库**（不含个人记录），对方一键导入；桌面端自动更新，App 界面热更新 + 安装包自更新 |
 
-界面采用现代色块风格：离线内嵌 **Archivo** 粗体无衬线排版 + **JetBrains Mono** 等宽代码字体；**9 套配色 × 独立浅色/深色模式（另支持跟随系统）** 随手切换。
+## 三步快速开始
 
-![桌面端 · 刷题（青空，默认主题）](docs/screenshots/theme-qingkong-light.png)
+1. **装电脑端（主机）**：打开 [Releases 下载页](https://github.com/Lutra666/Quizdeck/releases/latest) 下载最新 `QuizDeck-Setup-*.exe` 并安装；首次运行允许 Windows 防火墙「专用网络」访问。关闭窗口会缩到托盘继续提供连接。
+2. **导入题库**：进入「题库 → 导入文档」上传试卷或讲义自动识别；若收到好友发来的 `.quizbank.json` 文件，点「导入题库包」一键导入。
+3. **手机 / 平板连接**：与电脑连同一 Wi-Fi → 电脑端「设置 → 局域网连接」扫码即开刷（也可添加到主屏幕或安装 Android APK）；以后打开主屏幕图标或 App 点「一键连接」即可，无需重扫码。
 
-## 主题一览（设置 → 外观：先选配色，再选 浅色 / 深色 / 跟随系统）
+> 新手完整图文说明、Android 权限说明与排障请查看 **[详细使用教程](docs/%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B.md)**。
 
-每套配色都有独立的浅色与深色色板，共 18 套主题；下方为各配色浅色 / 深色对照。
+## 界面预览
+
+| 桌面端 · 学习统计（含每日目标） | 桌面端 · 设置（主题 / 局域网 / AI / 备份） | 桌面端 · 导入文档 |
+|---|---|---|
+| ![stats](docs/screenshots/desktop-stats.png) | ![settings](docs/screenshots/desktop-settings-themes.png) | ![import](docs/screenshots/desktop-import.png) |
+
+| 手机端 · 刷题 | 手机端 · 答题卡 | 手机端 · 连接中心（已保存设备 / 一键连接） |
+|---|---|---|
+| ![mobile](docs/screenshots/mobile-practice.png) | ![sheet](docs/screenshots/mobile-answersheet.png) | ![connect](docs/screenshots/mobile-connect-center.png) |
+
+<details>
+<summary><strong>展开查看全部 9 套配色 × 浅色 / 深色（共 18 套主题）</strong></summary>
 
 | 配色 | 浅色模式 | 深色模式 |
 |---|---|---|
@@ -25,14 +59,7 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 | **电光青**<br>石墨黑 · 深靛蓝 · 电光青 | ![light](docs/screenshots/theme-cyan-light.png) | ![dark](docs/screenshots/theme-cyan-dark.png) |
 | **暗金勃艮第**<br>暗金 · 勃艮第红 · 岩石灰 | ![light](docs/screenshots/theme-burgundy-light.png) | ![dark](docs/screenshots/theme-burgundy-dark.png) |
 | **纸墨经典**<br>暖纸 · 墨色 · 松绿 | ![light](docs/screenshots/theme-paper-light.png) | ![dark](docs/screenshots/theme-paper-dark.png) |
-
-| 桌面端 · 学习统计（含每日目标） | 桌面端 · 设置（主题 / 局域网 / AI / 备份） | 桌面端 · 导入文档 |
-|---|---|---|
-| ![stats](docs/screenshots/desktop-stats.png) | ![settings](docs/screenshots/desktop-settings-themes.png) | ![import](docs/screenshots/desktop-import.png) |
-
-| 手机端 · 刷题 | 手机端 · 答题卡 | 手机端 · 连接中心（已保存设备 / 一键连接） |
-|---|---|---|
-| ![mobile](docs/screenshots/mobile-practice.png) | ![sheet](docs/screenshots/mobile-answersheet.png) | ![connect](docs/screenshots/mobile-connect-center.png) |
+</details>
 
 ## 功能特性
 
@@ -54,6 +81,7 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 ### 刷题与学习闭环
 - 六种模式：**顺序练习 / 随机乱序 / 错题本 / 收藏夹 / 智能复习 / 模拟考试**
 - **分题型刷（v1.19.0）**：刷题页筛选行新增「题型」下拉（全部题型 / 单选 / 多选 / 判断 / 填空/简答），与「分类」可组合筛选；对顺序练习、随机乱序、错题本、收藏夹的题目列表，以及智能复习与模拟考试的抽题范围均生效（智能复习 / 考试进行中不可切换）
+- **刷题保护与请求超时（v1.19.1）**：有未提交选择/填写内容时切题会弹确认并自动保留草稿，返回可继续提交；吸底导航条实时显示「已选未提交 / ✓ 答对 / ✗ 答错」；模拟考试、智能复习或错题速记进行中切换题库需先确认；API 请求带超时（普通 15 秒、AI/解析最长 5 分钟），断连或超时不再无限转圈
 - **智能复习（按题数间隔 + 自适应易度）**：优先抽取已到期题（薄弱优先 → 超期题数多 → 错次多 → 易度低（难题优先）→ 间隔等级低），不足一组用新题补足，同分类题目尽量交错排列；单轮初始 20 题，本轮内答错或到期的题按题数回到队尾重做（单轮上限 40 题），结束生成本轮小结
 - **错题速记模式（v1.16.0）**：顺序练习 / 随机乱序 / 错题本 / 收藏夹中答错任意一题即触发——该题会与正常题目交替穿插在后续队列中（多道错题轮流穿插、尽量不与已有速记题相邻），每道错题需**连续答对 3 次**才回到正常复习；中途答错连对清零并继续穿插；顶部横幅与题卡实时显示连对进度（智能复习与模拟考试保持原有逻辑，不受影响）
 - **题目信息标注与确认式作答（v1.16.1）**：题卡显式标注「题型（单选/多选/判断/填空）」「知识点」「出处（题库来源，过长省略、悬停查看全文）」；单选题 / 判断题改为「点击选中 → 点击提交答案」确认式作答（可改选），避免误触直接判题；单选 / 判断 / 多选均支持键盘 1–6 / A–F 选中、Enter / 空格 提交；模拟考试仍点击即选、交卷统一判分
@@ -91,7 +119,7 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - 设置页配色卡片为双联预览（左浅右深），模式按钮实时显示当前生效的明暗
 - 字号三档（小 / 标准 / 大）全局生效
 - 排版：离线内嵌 Archivo（400–800）与 JetBrains Mono；题干、标题、统计大数字采用粗重无衬线 Display 排版，等宽字体呈现代码与公式，部分浅色主题带细网格纹理背景
-- 快捷键：`1–4` / `A–D` 选择选项，`←` / `→` 上一题 / 下一题，`Enter` 提交填空，`Esc` 关闭弹窗
+- 快捷键：`1–6` / `A–F` 选择选项（多选可连续按键），`Enter` / `空格` 提交答案，`←` / `→` 上一题 / 下一题，`Esc` 关闭弹窗
 
 ### 电脑主机 + 手机局域网端
 - 电脑端主进程内嵌 HTTP 服务（默认端口 `47800`，被占用自动顺延），保存题库、解析文档都在电脑端完成
@@ -117,37 +145,38 @@ v1.6.0 起另提供 **Android APK**：同一套移动端界面离线内嵌到原
 - **App 内自更新（v1.9.0 起，应用内下载新版 APK）**：桌面端打包时把同版本 APK 内置到 `resources/quizdeck-android.apk`（`npm run android:apk` 自动复制到 `build/quizdeck-android.apk`，electron-builder `extraResources` 带入）；主机提供 `GET /api/app/apk/info`（版本 / 大小 / SHA-256 / 文件名）与 `GET /api/app/apk`（安装包字节流，需设备凭据，支持 `?token=`）；App「设置（我的）→ App 更新」检查到主机版本高于当前壳版本后，经原生插件 **ApkUpdater**（`android/app/src/main/java/com/quizdeck/app/ApkUpdaterPlugin.java`）在后台下载并校验 SHA-256 到应用缓存目录 → FileProvider 调起系统安装器；首次需在系统设置允许「安装未知应用」（`REQUEST_INSTALL_PACKAGES`，返回后再点「安装已下载的更新」即可）。旧壳（≤1.8.0）无该插件时自动隐藏入口，需手动装一次 1.9.0 APK；Android 安全机制决定安装新 APK 仍需用户在系统安装界面确认一次，无法完全静默
 - **Android 17（API 37）本地网络权限（v1.10.1 起）**：APK 以 targetSdk 37 构建，Android 17 起访问局域网必须持有 `ACCESS_LOCAL_NETWORK` 运行时权限（「附近设备」权限组），否则系统静默丢弃所有局域网包（表现为「网络连接失败，请检查与电脑端的连接」，WebView 流量同样继承宿主权限）。现已声明权限并在原生插件 `LocalNetwork`（`android/app/src/main/java/com/quizdeck/app/LocalNetworkPlugin.java`）中提供 `check/request`：首次进入连接中心自动弹系统授权框；被拒后显示「授权本地网络」横幅可重新申请；连接/配对前也会自动确保授权。旧版 APK（≤1.10.0）在 Android 17 手机上需手动安装 1.10.1+
 - **全面屏 / 状态栏安全区适配（v1.10.2 起）**：Android 15+ 强制 edge-to-edge，Capacitor 9 的 SystemBars 在 WebView ≥140 时把状态栏高度通过 `env(safe-area-inset-top)` 交给网页（旧 WebView 由原生补齐内边距，不会重复留白）。已按安全区适配：移动端顶栏（`padding-top: calc(env(safe-area-inset-top) + 0.625rem)`）、吸顶暂无网络提示条、主内容底部留白（避开底部导航 + 手势条）、底部导航 `pb-safe`、连接中心整页安全区、底部抽屉弹窗；并通过 `SystemBars.setStyle` 让状态栏/导航栏图标颜色跟随应用主题（浅色主题深色图标 / 深色主题浅色图标），capacitor.config 增加 SystemBars（style LIGHT、initialViewportFitValueHint cover）
-- **移动端交互与动效（v1.11.0 起）**：全局按钮 / 选项按压回弹反馈与仅桌面（`hover: hover`）生效的悬停样式；移动端切题左右滑动（最后一题不误触交卷/完成）+ 底部大号「上一题 / 下一题」触控按钮（≥46px）；选项按钮答对弹跳 / 答错轻摇微动效与正确性徽标弹入；题目卡片顶部进度条与切题滑入动画；底部导航改为毛玻璃 + 胶囊高亮 + 顶部指示条；答题卡 / 弹窗底部抽屉新增拖拽手柄、支持下滑关闭，并改用 Portal 渲染（不受页面过渡动画的包含块影响）；页面切换淡入上移、连接中心卡片分层入场；移动端输入框 16px 防缩放；支持 `prefers-reduced-motion`
-- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v1.15.0.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
+- **移动端交互与动效（v1.11.0 起）**：全局按钮 / 选项按压回弹反馈与仅桌面（`hover: hover`）生效的悬停样式；移动端切题左右滑动（最后一题不误触交卷/完成）+ 悬浮吸底「上一题 / 下一题」导航条（显示已选未提交 / 答对 / 答对进度）；答错后错误选项弱化、正确选项高亮强调并弹入徽标；题目卡片顶部进度条与切题滑入动画；底部导航改为毛玻璃 + 胶囊高亮 + 顶部指示条；答题卡 / 弹窗底部抽屉新增拖拽手柄、支持下滑关闭，并改用 Portal 渲染（不受页面过渡动画的包含块影响）；页面切换淡入上移、连接中心卡片分层入场；移动端输入框 16px 防缩放；支持 `prefers-reduced-motion`
+- 构建：`npm run android:apk`（Node 24+、JDK 21、Android SDK API 37）→ 产物 `release/QuizDeck-Android-v<版本>.apk`（同时复制为 `build/quizdeck-android.apk` 供桌面端内置）；再执行 `npm run package` 打包桌面端即可内置该 APK。也可在 GitHub Actions 手动触发「Build Android APK」
 
 ### 桌面端自动更新（electron-updater）
 - 安装版启动 8 秒后自动检查 GitHub Releases（`package.json → build.publish`：`Lutra666/Quizdeck`），之后每 6 小时检查一次
 - 发现新版本后台下载 → 完成后弹窗「立即重启安装 / 稍后」；托盘右键菜单提供「检查更新 / 重启并安装 vX」；选择「稍后」会在退出程序时自动安装
 - 发布新版本时需把 `latest.yml`、`QuizDeck-Setup-x.y.z.exe`、`QuizDeck-Setup-x.y.z.exe.blockmap` 一并上传到 GitHub Release（文件名必须与 `latest.yml` 中的 `path` 一致，`artifactName` 已固定为 `QuizDeck-Setup-${version}.${ext}`）；安装包未做商业签名，更新时 Windows 可能弹出 SmartScreen 提示
 
-## 架构
 
-```
-┌────────────────────── 电脑端 Electron 主进程 ──────────────────────┐
-│  Express HTTP 服务（0.0.0.0:47800）                                 │
-│   ├─ 静态托管 React 响应式前端（PC / 手机同一套）                     │
-│   ├─ REST API + SSE 实时事件（/api/events）                         │
-│   ├─ 文档解析：pdfjs-dist / mammoth / jszip / 编码识别(GB18030)      │
-│   ├─ AI 解析（可选）：OpenAI 兼容 /chat/completions                 │
-│   └─ 存储：userData/data.json（原子写 + 快照）                       │
-│  鉴权：回环地址（PC 本机）全权限；局域网设备需配对换取 X-Device-Token  │
-└─────────────────────────────────────────────────────────────────────┘
-        ▲   http://<电脑局域网IP>:47800/?pair=<一次性配对码>（首次）
-        │   http://<电脑局域网IP>:47800/?token=<设备凭据>（直达链接）
-        │
-┌───────┴──────── 手机浏览器（瘦客户端）──────────┐
-│ 连接中心：已保存设备 / 在线检测 / 一键连接 / 添加直达链接 │
-│ 刷题 / 统计 / 题库列表与切换 / 上传文档解析        │
-│ 断线：答题记录 localStorage 队列，重连自动补传      │
-└──────────────────────────────────────────────────┘
+## 架构与技术栈
+
+```mermaid
+flowchart LR
+    subgraph PC["电脑端 Electron（离线主机）"]
+      UI["React 19 界面"]
+      SRV["Express 5 API + SSE :47800"]
+      PARSE["文档解析 / 可选 AI 解析"]
+      DB[("本机 data.json + 自动快照")]
+      SRV --> PARSE --> DB
+    end
+    PWA["手机 / 平板浏览器（PWA）<br/>扫码配对 · 一键连接 · 断线队列补传"]
+    APP["Android APK（Capacitor 9）<br/>扫码 / 相册选码 · 前端热更新 · 应用内自更新"]
+    GH["GitHub Releases<br/>版本发布 / 桌面端自动更新"]
+    PWA <-->|"局域网 HTTP（X-Device-Token）"| SRV
+    APP <-->|"局域网 HTTP（X-Device-Token）"| SRV
+    GH -->|"electron-updater"| PC
 ```
 
-```
+<details>
+<summary><strong>目录结构</strong></summary>
+
+```text
 shared/                 前后端共用：类型、判分、掌握度、CSV、解析引擎、种子题库
 electron/
   main.ts               Electron 主进程：窗口、托盘、启动内嵌服务
@@ -177,8 +206,19 @@ capacitor.config.json   Capacitor 壳配置（内置前端目录、http scheme�
 tests/                  解析引擎 / 判分 / 掌握度 / CSV / AI(mock) / 样张 / 服务端 API / 已保存主机 / 原生壳 / 热更新 测试
 scripts/                样张生成、Electron 构建、Android APK 构建、截图采集、开发服务
 ```
+</details>
 
-## 快速开始（源码运行）
+**技术栈一览**
+
+| 层 | 技术 |
+|---|---|
+| 前端 | React 19 · TypeScript · Vite · Tailwind CSS 4（CSS 变量 18 主题） |
+| 桌面端 / 服务端 | Electron 45 · Express 5 · JSON 原子存储 + 快照 · electron-updater |
+| 移动端 | 响应式 Web / PWA · Capacitor 9 Android（自定义 Java 插件：APK 自更新 / 相册选码 / 本地网络权限） |
+| 解析与更新 | pdfjs-dist · mammoth · pdf-lib · iconv-lite · JSZip · Capawesome Live Update · OpenAI 兼容接口 |
+| 测试 | Vitest（183 个用例，含真实 PDF/DOCX/PPTX 样张、本地 mock AI 服务与服务端集成测试） |
+
+## 开发与测试
 
 环境：Node.js ≥ 20（开发使用 Node 24），Windows / macOS / Linux。
 
@@ -203,7 +243,7 @@ npm run package        # 产物在 release/QuizDeck-Setup-x.y.z.exe、latest.yml
 构建 Android APK：
 
 ```bash
-npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease → release/QuizDeck-Android-v1.7.0.apk
+npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease → release/QuizDeck-Android-v<版本>.apk
 ```
 
 > 需要 Node.js 24+、JDK 21（`JAVA_HOME`）与 Android SDK（`platforms;android-37`、`build-tools;37.0.0`）。
@@ -213,17 +253,18 @@ npm run android:apk    # 前端构建 → cap sync → gradlew assembleRelease �
 > `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`，
 > `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`
 
-## 测试
+### 测试
 
 ```bash
 npm run fixtures       # 生成真实样张 fixtures/sample.pdf|docx|pptx|gbk.txt|custom.csv（需 Windows 字体 simhei.ttf）
-npm test               # Vitest：181 个用例（解析引擎 18 / 判分 7 / 掌握度与自适应间隔调度 32 / 错题速记调度 11 / CSV 8 / AI mock 20 / 样张 10 / 服务端 20 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2 / APK 版本解析 5 / 题库分享包 5）
+npm test               # Vitest：183 个用例（解析引擎 18 / 判分 7 / 掌握度与自适应间隔调度 32 / 错题速记调度 11 / CSV 8 / AI mock 20 / 样张 10 / 服务端 20 / 已保存主机 7 / 原生壳与 API 基址 3 / 热更新 13 / 扫码连接（相机 + 相册）8 / App 自更新 8 / 本地网络权限 4 / 状态栏样式同步 2 / APK 版本解析 5 / 题库分享包 5 / API 超时 2）
 npx tsc --noEmit       # 类型检查
 ```
 
 AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）：覆盖请求格式、长文本分块、代码围栏 JSON 抽取、401/500 处理、连接测试回退、AI 失败回退本地规则、服务端 `/api/parse-text` 联调。
 
-## CSV 题库模板
+<details>
+<summary><strong>CSV 题库模板与答案写法</strong></summary>
 
 ```
 题型,题目,选项A,选项B,选项C,选项D,正确答案,解析,分类标签
@@ -236,6 +277,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 - 旧版 8 列模板（无「题型」列）按全单选兼容导入
 - 答案写法：单选 `A–D`；多选 `AC` / `A,C`；判断 `对/错/正确/错误/√/×/T/F`；填空多个可接受答案用 `|` 分隔
 - 文本题目也支持文档式排版：直接按 `1. 题干 / A. … / 答案：B / 解析：…` 书写，导入 TXT / MD / 粘贴文本即可
+</details>
 
 ## 数据与隐私
 
@@ -246,12 +288,22 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 
 ## 更新日志
 
+### v1.19.1
+- **刷题防漏答与草稿保留**：单选/判断/多选/填空有未提交草稿时切题会弹确认提示（可去提交或继续切题），草稿按题目位置保留，返回不丢失；悬浮吸底导航条实时显示「已选未提交 / ✓ 答对 / ✗ 答错（速记连对进度）」
+- **考试与复习中途切库保护**：模拟考试、智能复习或错题速记进行中切换题库会弹确认，取消则留在当前任务
+- **请求超时保护**：普通 API 请求 15 秒超时、连接测试 60 秒、AI/文件解析最长 5 分钟（超时自动中止并给出提示，不再无限转圈）；快速切换题库采用请求序号忽略过期响应，修复竞态覆盖
+- **题库切换与加载一致性**：题库加载（含重命名/刷新加载）忽略非当前题库的旧响应，防止乱序覆盖
+- 测试 **183 项**全部通过（新增 API 超时/网络错误用例 2 项）；桌面端升级至 1.19.1（纯前端改动，平板与手机热更新即可，无需重装 APK）
+
 ### v1.19.0
 - **刷题支持按题型筛选**：刷题页筛选行在「分类」旁新增「题型」下拉：全部题型 / 单选 / 多选 / 判断 / 填空/简答，可与分类组合使用
   - 顺序练习 / 随机乱序 / 错题本 / 收藏夹：列表只保留所选分类+题型的题目（题量统计、答题卡、错题本导出/批量管理同步生效）
   - 智能复习与模拟考试：抽题池仅从所选分类+题型中抽取（考试弹窗显示「范围：分类 · 题型 · 可用题目 N 道」；智能复习 / 考试进行中筛选锁定）
   - 无匹配题目时给出「当前分类/题型下没有题目/错题/收藏题」等明确提示
 - 测试 181 项全部通过；桌面端升级至 1.19.0（纯前端改动，平板与手机热更新即可，无需重装 APK）
+
+<details>
+<summary><strong>查看历史版本更新记录（v1.18.0 – v1.0.0）</strong></summary>
 
 ### v1.18.0
 - **新增一键分享 / 导入题库功能**
@@ -462,6 +514,7 @@ AI 解析测试使用本地 mock 的 OpenAI 兼容服务（`tests/ai.test.ts`）
 
 ### v1.0.0
 - 首个版本：Electron 桌面主机 + 手机局域网瘦客户端、文档自动识别题库（PDF/DOCX/PPTX/TXT/MD/CSV）、AI 解析（可选）、六种练习模式、智能复习、模拟考试、学习统计、深色模式、JSON 备份
+</details>
 
 ## 已知限制
 
